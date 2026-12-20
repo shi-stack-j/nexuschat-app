@@ -1,4 +1,31 @@
 import toast from 'react-hot-toast';
+import { getApiErrorMessage } from './apiError.js';
+
+const ERROR_DEDUPE_WINDOW_MS = 1500;
+const recentErrorToasts = new Map();
+
+/**
+ * Pure helper to suppress identical error toasts triggered within a short window
+ * (e.g., when both a service/interceptor and a component catch the same error).
+ */
+export const shouldEmitErrorToast = (message, now = Date.now(), tracker = recentErrorToasts, windowMs = ERROR_DEDUPE_WINDOW_MS) => {
+  if (!message) return false;
+
+  // Prune expired entries so the map stays small
+  for (const [key, timestamp] of tracker.entries()) {
+    if (now - timestamp >= windowMs) {
+      tracker.delete(key);
+    }
+  }
+
+  const lastShown = tracker.get(message);
+  if (lastShown !== undefined && now - lastShown < windowMs) {
+    return false;
+  }
+
+  tracker.set(message, now);
+  return true;
+};
 
 /**
  * TOAST HELPER
@@ -57,9 +84,20 @@ export const toastHelper = {
     });
   },
 
-  error: (message) => {
-    toast.error(message, {
+  error: (errorOrMessage, options = {}) => {
+    const { fallback = 'Something went wrong. Please try again.', id, ...rest } = options;
+    const message = typeof errorOrMessage === 'string'
+      ? getApiErrorMessage(new Error(errorOrMessage), fallback)
+      : getApiErrorMessage(errorOrMessage, fallback);
+
+    if (!shouldEmitErrorToast(message)) {
+      return undefined;
+    }
+
+    return toast.error(message, {
       ...toastStyles,
+      ...(id ? { id } : {}),
+      ...rest,
       iconTheme: {
         primary: '#ef4444', // Red-500
         secondary: '#1f2937',
@@ -79,7 +117,11 @@ export const toastHelper = {
     connecting: () => {
       return toast.loading('Connecting to WebSocket server...', {
         ...toastStyles,
+        id: 'ws-conn-status',
       });
+    },
+    dismiss: () => {
+      toast.dismiss('ws-conn-status');
     },
     connected: (userId) => {
       toast.success(`Connected as ${userId}`, {

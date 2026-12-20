@@ -2,15 +2,15 @@ import { useEffect, useRef } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { selectSelectedChatUserId, incrementUnread, addOnlineUser, updateUserPresence, setTypingStatus, updateMessageStatus, updateSingleMessageStatus, handleSentAck, updateEditedMessage, updateDeletedMessage, updateMessageReaction } from '../features/chat/chatSlice';
 import { setConnectionState } from '../features/websocket/websocketSlice';
-import { selectCurrentUserId, setCurrentUser } from '../features/auth/authSlice';
+import { selectCurrentUserId } from '../features/auth/authSlice';
 import AppLayout from '../layouts/AppLayout';
 import Sidebar from '../layouts/Sidebar';
 import ChatWindow from '../components/ChatWindow';
 import useChat from '../hooks/useChat';
 import chatService from '../services/chatService';
-import authService from '../services/authService';
-import userService from '../services/userService';
+import messageService from '../services/messageService';
 import toastHelper from '../utils/toastHelper';
+import { getApiErrorMessage } from '../utils/apiError';
 
 /**
  * CHAT PAGE COMPONENT
@@ -232,42 +232,17 @@ export const ChatPage = () => {
           chatService.subscribeToMessages('/user/queue/notification', handleNotification);
         },
         // onDisconnect / error
-        async () => {
+        () => {
           if (!isComponentMounted) return;
           dispatch(setConnectionState('disconnected'));
           toastHelper.connection.disconnected();
 
-          // Token One-Time Use mitigation: Request a new token using session-cached password
-          const cachedPassword = sessionStorage.getItem('cached_password');
-          if (cachedPassword && currentUserId) {
-            console.log('WebSocket disconnected or token invalid. Requesting new token...');
-            try {
-              const credentials = { userId: currentUserId, password: cachedPassword };
-              const loginResponse = await authService.login(credentials);
-              const jwtToken = loginResponse.jwtToken;
-              
-              if (jwtToken) {
-                localStorage.setItem('token', jwtToken);
-                
-                // Fetch current user profile with new token to refresh auth status
-                const profile = await userService.getCurrentUser(jwtToken);
-                dispatch(
-                  setCurrentUser({
-                    userId: profile.userId,
-                    nickname: profile.nickName || profile.userId,
-                    avatarUrl: profile.avatarUrl,
-                    token: jwtToken
-                  })
-                );
-
-                // Schedule reconnect retry in 5 seconds
-                reconnectTimeoutId = setTimeout(() => {
-                  establishWebSocketConnection(jwtToken);
-                }, 5000);
-              }
-            } catch (error) {
-              console.error('Background token refresh failed:', error);
-            }
+          // Reconnect only if an active JWT is still present (password-based refresh removed).
+          const existingToken = localStorage.getItem('token');
+          if (existingToken && currentUserId) {
+            reconnectTimeoutId = setTimeout(() => {
+              establishWebSocketConnection(existingToken);
+            }, 5000);
           }
         }
       );
@@ -357,7 +332,7 @@ export const ChatPage = () => {
           toastHelper.info('Message delivered via REST fallback.');
         } catch (fallbackErr) {
           console.error('REST fallback message delivery failed:', fallbackErr);
-          toastHelper.error(fallbackErr.message || 'Message delivery failed: WebSocket and REST fallback failed.');
+          toastHelper.error(getApiErrorMessage(fallbackErr, 'Message delivery failed: WebSocket and REST fallback failed.'));
         }
       } else {
         toastHelper.error('Message delivery failed: WebSocket is disconnected.');

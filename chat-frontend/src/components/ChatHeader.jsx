@@ -9,6 +9,7 @@ import DropdownMenu, { MenuItem, MenuDivider } from './ui/DropdownMenu';
 import ConfirmModal from './ui/ConfirmModal';
 import useChat from '../hooks/useChat';
 import toastHelper from '../utils/toastHelper';
+import { getApiErrorMessage } from '../utils/apiError';
 
 export const ChatHeader = ({ chatUserId }) => {
   const dispatch = useDispatch();
@@ -47,7 +48,7 @@ export const ChatHeader = ({ chatUserId }) => {
         await unblockUser(chatUserId);
         toastHelper.success(`Unblocked ${chatUserId}`);
       } catch (err) {
-        toastHelper.error(err.message || `Failed to unblock ${chatUserId}`);
+        toastHelper.error(getApiErrorMessage(err, `Failed to unblock ${chatUserId}`));
       }
     } else {
       setConfirm({
@@ -63,8 +64,12 @@ export const ChatHeader = ({ chatUserId }) => {
     const type = confirm?.type;
     setConfirm(null);
     if (type === 'clear') {
-      clearConversation(chatUserId);
-      toastHelper.success(`Cleared conversation with ${chatUserId}`);
+      try {
+        await clearConversation(chatUserId);
+        toastHelper.success(`Cleared conversation with ${chatUserId}`);
+      } catch (err) {
+        toastHelper.error(getApiErrorMessage(err, `Failed to clear conversation with ${chatUserId}`));
+      }
     } else if (type === 'remove') {
       removeConversation(chatUserId);
       dispatch(clearSelectedChat());
@@ -74,7 +79,7 @@ export const ChatHeader = ({ chatUserId }) => {
         await blockUser(chatUserId);
         toastHelper.success(`Blocked ${chatUserId}`);
       } catch (err) {
-        toastHelper.error(err.message || `Failed to block ${chatUserId}`);
+        toastHelper.error(getApiErrorMessage(err, `Failed to block ${chatUserId}`));
       }
     }
   };

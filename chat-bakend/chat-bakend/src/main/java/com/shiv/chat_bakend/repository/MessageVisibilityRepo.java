@@ -1,5 +1,6 @@
 package com.shiv.chat_bakend.repository;
 
+import com.shiv.chat_bakend.dto.conversation.DeletedMessageRefDto;
 import com.shiv.chat_bakend.model.MessageVisibilityEn;
 import com.shiv.chat_bakend.projection.MessageReactionVisibilityProjection;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -8,11 +9,27 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 @Repository
 public interface MessageVisibilityRepo extends JpaRepository<MessageVisibilityEn,Long> {
+
+    @Query("""
+    SELECT new com.shiv.chat_bakend.dto.conversation.DeletedMessageRefDto(
+        mv.message.conversation.id,
+        mv.message.id,
+        mv.deletedAt
+    )
+    FROM MessageVisibilityEn mv
+    WHERE mv.user.userId = :userId
+      AND mv.message.conversation.id IN :conversationIds
+    """)
+    List<DeletedMessageRefDto> findDeletedMessageRefsForConversations(
+            @Param("userId") String userId,
+            @Param("conversationIds") Set<Long> conversationIds
+    );
 
     @Query("""
     SELECT mv.message.id

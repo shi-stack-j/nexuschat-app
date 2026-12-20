@@ -13,15 +13,13 @@ import java.time.LocalDateTime;
 @Table(
         name="message_delivery",
         indexes = {
-
                 @Index(
-                        name="idx_delivery_message",
-                        columnList="message_id"
+                        name="idx_delivery_user_status",
+                        columnList="user_id, status"
                 ),
-
                 @Index(
-                        name="idx_delivery_user",
-                        columnList="user_id"
+                        name="idx_delivery_msg_user_status",
+                        columnList="message_id, user_id, status"
                 )
         }
 )

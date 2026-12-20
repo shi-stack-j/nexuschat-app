@@ -13,15 +13,9 @@ import java.time.LocalDateTime;
 @Table(
         name="messages",
         indexes = {
-
                 @Index(
-                        name="idx_message_conversation",
-                        columnList="conversation_id"
-                ),
-
-                @Index(
-                        name="idx_message_created",
-                        columnList="created_at"
+                        name="idx_message_conv_sent_id",
+                        columnList="conversation_id, sent_at DESC, id DESC"
                 )
         }
 )

@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux';
 import { selectBlockedUsers } from '../features/chat/chatSlice';
 import useChat from '../hooks/useChat';
 import toastHelper from '../utils/toastHelper';
+import { getApiErrorMessage } from '../utils/apiError';
 
 export const MessageInput = memo(({ onSendMessage, chatUserId, onTypingStatusChange }) => {
   const [messageText, setMessageText] = useState('');
@@ -100,7 +101,7 @@ export const MessageInput = memo(({ onSendMessage, chatUserId, onTypingStatusCha
               await unblockUser(chatUserId);
               toastHelper.success(`Unblocked ${chatUserId}`);
             } catch (err) {
-              toastHelper.error(err.message || `Failed to unblock ${chatUserId}`);
+              toastHelper.error(getApiErrorMessage(err, `Failed to unblock ${chatUserId}`));
             }
           }}
           className="px-3 py-1.5 rounded-lg bg-app-error hover:brightness-110 text-white text-xs font-semibold cursor-pointer shrink-0"

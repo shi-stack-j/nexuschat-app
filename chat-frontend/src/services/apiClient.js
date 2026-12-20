@@ -1,20 +1,13 @@
+import { parseApiErrorResponse, normalizeApiError } from '../utils/apiError.js';
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/chat-app/v1';
 
 /**
  * Handles HTTP response validation and parses body/errors.
  */
-const handleResponse = async (response) => {
+const handleResponse = async (response, endpoint = '') => {
   if (!response.ok) {
-    const errText = await response.text();
-    let errMsg = 'API Request failed.';
-
-    try {
-      const errJson = JSON.parse(errText);
-      errMsg = errJson.message || errJson.errorMessage || errMsg;
-    } catch {
-      errMsg = errText || errMsg;
-    }
-    throw new Error(errMsg);
+    throw await parseApiErrorResponse(response, endpoint);
   }
   let data;
   const contentType = response.headers.get('content-type');
@@ -39,8 +32,9 @@ const apiClient = {
       ...options.headers,
     };
 
-    // Inject JSON content-type by default unless body is not JSON or custom header overrides
-    if (options.body && typeof options.body === 'string' && !headers['Content-Type']) {
+    // Inject JSON content-type by default unless body is FormData or custom header overrides
+    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+    if (options.body && typeof options.body === 'string' && !isFormData && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
 
@@ -53,74 +47,27 @@ const apiClient = {
       headers,
     };
     console.log(`API Request: ${config.method || 'GET'} ${endpoint}`, config);
-    let response = await fetch(`${API_BASE_URL}${endpoint}`, config);
+    let response;
+    try {
+      response = await fetch(`${API_BASE_URL}${endpoint}`, config);
+    } catch (error) {
+      throw normalizeApiError(error, { endpoint });
+    }
 
-    // If 401 Unauthorized, try to refresh the token using cached credentials
-    if (response.status === 401 && !options._retry) {
-      const userId = localStorage.getItem('userId');
-      const cachedPassword = sessionStorage.getItem('cached_password');
-      if (userId && cachedPassword) {
-        console.log('JWT expired. Attempting background token refresh...');
-        try {
-          const loginResponse = await fetch(`${API_BASE_URL}/auth/login`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({ userId, password: cachedPassword })
-          });
-
-          if (loginResponse.ok) {
-            const loginData = await loginResponse.json();
-            const newToken = loginData.jwtToken;
-            if (newToken) {
-              localStorage.setItem('token', newToken);
-
-              // Fetch user profile with new token to refresh auth status
-              const profileResponse = await fetch(`${API_BASE_URL}/user/current/user`, {
-                method: 'GET',
-                headers: {
-                  'Authorization': `Bearer ${newToken}`
-                }
-              });
-
-              if (profileResponse.ok) {
-                const profileData = await profileResponse.json();
-
-                // Dynamic imports to avoid circular dependency
-                const { store } = await import('../app/store');
-                const { setCurrentUser } = await import('../features/auth/authSlice');
-                
-                store.dispatch(
-                  setCurrentUser({
-                    userId: profileData.userId,
-                    nickname: profileData.nickName || profileData.userId,
-                    avatarUrl: profileData.avatarUrl,
-                    token: newToken
-                  })
-                );
-
-                // Retry original request with new token
-                config.headers['Authorization'] = `Bearer ${newToken}`;
-                config._retry = true;
-                response = await fetch(`${API_BASE_URL}${endpoint}`, config);
-              }
-            } else {
-              localStorage.removeItem('token');
-              sessionStorage.removeItem('cached_password');
-            }
-          }
-        } catch (error) {
-          console.error('Transparent background token refresh failed:', error);
-          localStorage.removeItem('token');
-          sessionStorage.removeItem('cached_password');
-        }
-      } else {
-        localStorage.removeItem('token');
+    // On 401 Unauthorized, clear the expired/invalid token and auth state.
+    // Password-based silent refresh has been removed; secure silent refresh requires a backend HttpOnly refresh-token endpoint.
+    if (response.status === 401) {
+      localStorage.removeItem('token');
+      try {
+        const { store } = await import('../app/store');
+        const { clearCurrentUser } = await import('../features/auth/authSlice');
+        store.dispatch(clearCurrentUser());
+      } catch (error) {
+        console.error('Failed to clear auth state after 401 response:', error);
       }
     }
 
-    return handleResponse(response);
+    return handleResponse(response, endpoint);
   },
 
   get: (endpoint, options = {}) => {
@@ -134,11 +81,15 @@ const apiClient = {
       method: 'POST',
     };
     if (body !== undefined && body !== null) {
-      config.body = JSON.stringify(body);
-      if (!config.headers) {
-        config.headers = {};
+      if (typeof FormData !== 'undefined' && body instanceof FormData) {
+        config.body = body;
+      } else {
+        config.body = JSON.stringify(body);
+        if (!config.headers) {
+          config.headers = {};
+        }
+        config.headers['Content-Type'] = 'application/json';
       }
-      config.headers['Content-Type'] = 'application/json';
     }
     return apiClient.request(endpoint, config);
   },
@@ -149,11 +100,15 @@ const apiClient = {
       method: 'PUT',
     };
     if (body !== undefined && body !== null) {
-      config.body = JSON.stringify(body);
-      if (!config.headers) {
-        config.headers = {};
+      if (typeof FormData !== 'undefined' && body instanceof FormData) {
+        config.body = body;
+      } else {
+        config.body = JSON.stringify(body);
+        if (!config.headers) {
+          config.headers = {};
+        }
+        config.headers['Content-Type'] = 'application/json';
       }
-      config.headers['Content-Type'] = 'application/json';
     }
     return apiClient.request(endpoint, config);
   },

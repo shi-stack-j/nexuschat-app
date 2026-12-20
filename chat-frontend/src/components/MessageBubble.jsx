@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux';
 import { selectCurrentUserId } from '../features/auth/authSlice';
 import useChat from '../hooks/useChat';
 import toastHelper from '../utils/toastHelper';
+import { getApiErrorMessage } from '../utils/apiError';
 import DropdownMenu, { MenuItem } from './ui/DropdownMenu';
 import ConfirmModal from './ui/ConfirmModal';
 import ReactionPicker from './ReactionPicker';
@@ -94,10 +95,6 @@ export const MessageBubble = memo(({ message, isMe, isConsecutive = false, chatU
   const touchStartRef = useRef(null);
 
   useEffect(() => {
-    setEditText(content || '');
-  }, [content]);
-
-  useEffect(() => {
     return () => {
       if (longPressTimerRef.current) {
         clearTimeout(longPressTimerRef.current);
@@ -161,7 +158,7 @@ export const MessageBubble = memo(({ message, isMe, isConsecutive = false, chatU
         await addReaction(conversationId, messageId, emoji);
       }
     } catch (error) {
-      toastHelper.error(error.message || 'Failed to update reaction.');
+      toastHelper.error(getApiErrorMessage(error, 'Failed to update reaction.'));
     }
   };
 
@@ -176,7 +173,7 @@ export const MessageBubble = memo(({ message, isMe, isConsecutive = false, chatU
         await addReaction(conversationId, messageId, group.emoji);
       }
     } catch (error) {
-      toastHelper.error(error.message || 'Failed to update reaction.');
+      toastHelper.error(getApiErrorMessage(error, 'Failed to update reaction.'));
     }
   };
 
@@ -203,7 +200,7 @@ export const MessageBubble = memo(({ message, isMe, isConsecutive = false, chatU
       toastHelper.success('Message updated.');
       setIsEditing(false);
     } catch (error) {
-      toastHelper.error(error.message || 'Failed to edit message.');
+      toastHelper.error(getApiErrorMessage(error, 'Failed to edit message.'));
     } finally {
       setIsSubmitting(false);
       setShowMenu(false);
@@ -222,7 +219,7 @@ export const MessageBubble = memo(({ message, isMe, isConsecutive = false, chatU
       await deleteForEveryone(conversationId, messageId);
       toastHelper.success('Message deleted for everyone.');
     } catch (error) {
-      toastHelper.error(error.message || 'Failed to delete message.');
+      toastHelper.error(getApiErrorMessage(error, 'Failed to delete message.'));
     } finally {
       setIsSubmitting(false);
       setShowMenu(false);
@@ -238,7 +235,7 @@ export const MessageBubble = memo(({ message, isMe, isConsecutive = false, chatU
       await deleteForMe(conversationId, messageId, partnerId);
       toastHelper.success('Message deleted for you.');
     } catch (error) {
-      toastHelper.error(error.message || 'Failed to delete message for you.');
+      toastHelper.error(getApiErrorMessage(error, 'Failed to delete message for you.'));
     } finally {
       setIsSubmitting(false);
       setShowMenu(false);
@@ -414,7 +411,7 @@ export const MessageBubble = memo(({ message, isMe, isConsecutive = false, chatU
               React with emoji
             </MenuItem>
             {isMe && isWithin30Mins && (
-              <MenuItem onClick={() => { setIsEditing(true); setShowMenu(false); }}>
+              <MenuItem onClick={() => { setEditText(content || ''); setIsEditing(true); setShowMenu(false); }}>
                 <svg className="w-4 h-4 text-app-primary shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                 </svg>

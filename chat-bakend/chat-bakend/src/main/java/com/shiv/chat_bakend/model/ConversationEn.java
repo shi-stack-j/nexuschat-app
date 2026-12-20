@@ -18,8 +18,8 @@ import java.time.LocalDateTime;
 @Table(
         indexes = {
                 @Index(
-                        name="idx_conversation_users",
-                        columnList="user_one_id,user_two_id"
+                        name="idx_conversation_updated",
+                        columnList="updated_at DESC"
                 )
         },
         uniqueConstraints = {

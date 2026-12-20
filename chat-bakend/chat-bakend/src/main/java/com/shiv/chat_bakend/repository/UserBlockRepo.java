@@ -1,5 +1,6 @@
 package com.shiv.chat_bakend.repository;
 
+import com.shiv.chat_bakend.dto.conversation.UserBlockPairDto;
 import com.shiv.chat_bakend.model.UserBlockEn;
 import com.shiv.chat_bakend.projection.UserBlockProjection;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -8,11 +9,26 @@ import org.springframework.data.jpa.repository.query.JpqlQueryBuilder;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
 @Repository
 public interface UserBlockRepo extends JpaRepository<UserBlockEn,Long> {
+
+    @Query("""
+        SELECT new com.shiv.chat_bakend.dto.conversation.UserBlockPairDto(
+            ub.blocker.userId,
+            ub.blocked.userId
+        )
+        FROM UserBlockEn ub
+        WHERE (ub.blocker.userId = :currentUserId AND ub.blocked.userId IN :otherUserIds)
+           OR (ub.blocked.userId = :currentUserId AND ub.blocker.userId IN :otherUserIds)
+    """)
+    List<UserBlockPairDto> findBlockPairsForUser(
+            @Param("currentUserId") String currentUserId,
+            @Param("otherUserIds") Set<String> otherUserIds
+    );
 
     boolean existsByBlocker_UserIdAndBlocked_UserId(String blockerId,String blockedId);
 

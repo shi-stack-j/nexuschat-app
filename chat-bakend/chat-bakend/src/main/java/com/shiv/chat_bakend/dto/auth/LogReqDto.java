@@ -14,20 +14,12 @@ import lombok.Setter;
 @AllArgsConstructor
 @NoArgsConstructor
 
-//Description :- This dto is used from taking the login request from the frontend
+//Description :- This dto is used for taking the login request from the frontend (supports userId or email)
 public class LogReqDto {
-    @Size(min = 3 , message = "Size must be greater then 3 ")
-    @NotBlank(message = "User id is must")
+    @Size(min = 3, max = 255, message = "User ID or email must be at least 3 characters.")
+    @NotBlank(message = "User ID or email is required.")
     private String userId;
-    @NotBlank(message = "Password is required")
-    @Size(
-            min = 8,
-            max = 20,
-            message = "Password must be between 8 and 20 characters"
-    )
-    @Pattern(
-            regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&]).+$",
-            message = "Password must contain uppercase, lowercase, digit and special character"
-    )
+    @NotBlank(message = "Password is required.")
+    @Size(min = 4, max = 72, message = "Password must be between 4 and 72 characters.")
     private String password;
 }

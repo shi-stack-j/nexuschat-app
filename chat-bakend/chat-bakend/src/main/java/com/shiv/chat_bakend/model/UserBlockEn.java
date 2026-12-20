@@ -17,10 +17,6 @@ import java.time.LocalDateTime;
         },
         indexes = {
                 @Index(
-                        name = "idx_blocker",
-                        columnList = "blocker_id"
-                ),
-                @Index(
                         name = "idx_blocked",
                         columnList = "blocked_id"
                 )

@@ -21,9 +21,12 @@ public class CustomUserDetailsService implements UserDetailsService {
             throw new UsernameNotFoundException("Invalid username");
         }
 
-        UserEn userEn = userRep.findByUserId(username)
+        String trimmed = username.trim();
+        UserEn userEn = (trimmed.contains("@")
+                ? userRep.findByEmailIgnoreCase(trimmed.toLowerCase())
+                : userRep.findByUserId(trimmed))
                 .orElseThrow(() ->
-                        new UsernameNotFoundException("User not found with username: " + username));
+                        new UsernameNotFoundException("User not found"));
         if(!userEn.isActive() || userEn.isDeleted())throw new UsernameNotFoundException("User not found");
         return new CustomUserDetails(userEn);
     }

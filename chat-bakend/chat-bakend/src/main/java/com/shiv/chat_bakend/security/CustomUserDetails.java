@@ -54,4 +54,12 @@ public class CustomUserDetails implements UserDetails {
 
     public String getNickName(){return userEn.getNickName();}
 
+    public Long getId() { return userEn.getId(); }
+
+    public String getEmail() { return userEn.getEmail(); }
+
+    public long getTokenVersion() { return userEn.getTokenVersion(); }
+
+    public boolean isTotpEnabled() { return userEn.isTotpEnabled(); }
+
 }

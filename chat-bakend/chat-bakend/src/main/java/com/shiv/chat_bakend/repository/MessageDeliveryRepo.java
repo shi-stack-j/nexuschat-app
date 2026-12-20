@@ -1,5 +1,7 @@
 package com.shiv.chat_bakend.repository;
 
+import com.shiv.chat_bakend.dto.conversation.ConversationUnreadCountDto;
+import com.shiv.chat_bakend.dto.message.MessageDeliveryStatusDto;
 import com.shiv.chat_bakend.dto.message.MessageNotificationInfoDto;
 import com.shiv.chat_bakend.model.MessageDeliveryEn;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -150,6 +152,33 @@ public interface MessageDeliveryRepo extends JpaRepository<MessageDeliveryEn,Lon
     );
 
     List<MessageDeliveryEn> findByMessage_IdIn(Set<Long> messageIds);
+
+    @Query("""
+        SELECT new com.shiv.chat_bakend.dto.message.MessageDeliveryStatusDto(
+            md.message.id,
+            md.status
+        )
+        FROM MessageDeliveryEn md
+        WHERE md.message.id IN :messageIds
+    """)
+    List<MessageDeliveryStatusDto> findStatusesByMessageIds(@Param("messageIds") Set<Long> messageIds);
+
+    @Query("""
+        SELECT new com.shiv.chat_bakend.dto.conversation.ConversationUnreadCountDto(
+            md.message.conversation.id,
+            COUNT(md)
+        )
+        FROM MessageDeliveryEn md
+        WHERE md.user.userId = :userId
+          AND md.message.conversation.id IN :conversationIds
+          AND md.status <> com.shiv.chat_bakend.enums.MessageStatusEnum.READ
+          AND md.status <> com.shiv.chat_bakend.enums.MessageStatusEnum.BLOCKED
+        GROUP BY md.message.conversation.id
+    """)
+    List<ConversationUnreadCountDto> countUnreadMessagesByConversations(
+            @Param("userId") String userId,
+            @Param("conversationIds") Set<Long> conversationIds
+    );
 
 
 

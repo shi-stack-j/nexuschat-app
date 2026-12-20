@@ -12,7 +12,7 @@ class ChatService {
   activeSubscriptions = {};
 
   connect(token, onConnect, onDisconnect) {
-    console.log('Attempting to connect with token:', token);
+    console.log('Attempting to connect to WebSocket...');
     if (this.client && (this.client.active || this.client.connected)) {
       console.log('STOMP client already active or connected.');
       return;

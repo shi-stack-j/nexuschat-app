@@ -6,6 +6,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
+import com.shiv.chat_bakend.event.MessageSentEvent;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.beans.factory.annotation.Autowired;
+
 @Service
 public class ChatSer {
     @Autowired
@@ -14,35 +18,29 @@ public class ChatSer {
     private OnlinePresenceSer onlinePresenceSer;
     @Autowired
     private CurrentUserSer currentUserSer;
-    private final SimpMessagingTemplate simpMessagingTemplate;
+    @Autowired
+    private ApplicationEventPublisher eventPublisher;
     @Autowired
     private UserBlockSer userBlockSer;
-    @Autowired
-    private NotificationServ notificationServ;
-    public ChatSer(SimpMessagingTemplate simpMessagingTemplate){
-        this.simpMessagingTemplate=simpMessagingTemplate;
-    }
-    public void handleMessage(MessageReqDto messageReqDto, String currUserId){
-        System.out.println("Message received "+messageReqDto);
-        System.out.println("Forwarding message.......");
-        System.out.println("Calling the send message Service from HandleMessage1.......");
+
+    public MessageResDto handleMessage(MessageReqDto messageReqDto, String currUserId){
         boolean isBlocked=!userBlockSer.canUserCommunicate(currUserId, messageReqDto.getReceiver());
         MessageResDto messageResDto=messageSer.sendMessage(messageReqDto,currUserId,isBlocked);
+
         SentAckResDto sentAckResDto=SentAckResDto.builder()
                 .messageId(messageResDto.getMessageId())
                 .conversationId(messageResDto.getConversationId())
                 .messageStatus(messageResDto.getStatus())
                 .messageTempId(messageReqDto.getTempMessageId())
                 .build();
-        notificationServ.notifySent(sentAckResDto,messageResDto.getSenderId());
-        System.out.println("Message sent........"+messageResDto);
-        if (isBlocked) {
-            return;
-        }
-        simpMessagingTemplate.convertAndSendToUser(
-                messageReqDto.getReceiver(),
-                "/queue/messages",
-                messageResDto
-        );
+
+        eventPublisher.publishEvent(MessageSentEvent.builder()
+                .messageResDto(messageResDto)
+                .sentAckResDto(sentAckResDto)
+                .senderId(currUserId)
+                .receiverId(messageReqDto.getReceiver())
+                .isBlocked(isBlocked)
+                .build());
+        return messageResDto;
     }
 }

@@ -1,93 +1,124 @@
+import { parseApiErrorResponse, normalizeApiError } from '../utils/apiError.js';
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/chat-app/v1';
 
 /**
  * Handles HTTP response validation and parses body/errors.
  */
-const handleResponse = async (response) => {
+const handleResponse = async (response, endpoint = '') => {
   if (!response.ok) {
-    const errText = await response.text();
-    let errMsg = 'API Request failed.';
-    try {
-      const errJson = JSON.parse(errText);
-      console.log("Response is :- ", response);
-      console.log("Error is :- ", errJson);
-      errMsg = errJson.message || errJson.errorMessage || errMsg;
-    } catch {
-      errMsg = errText || errMsg;
-    }
-    throw new Error(errMsg);
+    throw await parseApiErrorResponse(response, endpoint);
   }
 
   const contentType = response.headers.get('content-type');
   if (contentType && contentType.includes('application/json')) {
-    console.log("Response is without error :- ", response);
     return await response.json();
   }
-  console.log("Response is with error :- ", response);
   return await response.text();
 };
 
 class AuthService {
   /**
-   * Registers a new user account.
+   * Initializes registration and returns pending TOTP enrollment data (QR code + manual key).
    * POST /auth/register
-   * 
-   * @param {Object} registerData - { userId, password, nickName, avatarUrl }
-   * @returns {Promise<string>} Success message
    */
   register = async (registerData) => {
+    const endpoint = '/auth/register';
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/register`, {
+      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(registerData)
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(registerData),
       });
-      return await handleResponse(response);
+      return await handleResponse(response, endpoint);
     } catch (error) {
-      console.error('Registration API Error:', error);
-      throw error;
+      throw normalizeApiError(error, { endpoint });
     }
   };
 
   /**
-   * Logs in an existing user and returns session details + token.
+   * Confirms initial registration Google Authenticator code and activates the account.
+   * POST /auth/totp/confirm
+   */
+  confirmRegistrationTotp = async (enrollmentToken, totpCode) => {
+    const endpoint = '/auth/totp/confirm';
+    try {
+      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enrollmentToken, totpCode }),
+      });
+      return await handleResponse(response, endpoint);
+    } catch (error) {
+      throw normalizeApiError(error, { endpoint });
+    }
+  };
+
+  /**
+   * Logs in an existing user (supports User ID or email) and returns JWT token.
    * POST /auth/login
-   * 
-   * @param {Object} credentials - { userId, password }
-   * @returns {Promise<Object>} LogResDto - { userId, nickName, avatarUrl, token }
    */
   login = async (credentials) => {
+    const endpoint = '/auth/login';
     try {
-      console.log("Credentials are :- ", credentials);
-      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(credentials)
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(credentials),
       });
-      return await handleResponse(response);
+      return await handleResponse(response, endpoint);
     } catch (error) {
-      console.error('Login API Error:', error);
-      throw error;
+      throw normalizeApiError(error, { endpoint });
+    }
+  };
+
+  /**
+   * Initiates forgot-password reset flow (anti-enumeration generic response).
+   * POST /auth/password-reset/initiate
+   */
+  initiatePasswordReset = async (identifier) => {
+    const endpoint = '/auth/password-reset/initiate';
+    try {
+      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier }),
+      });
+      return await handleResponse(response, endpoint);
+    } catch (error) {
+      throw normalizeApiError(error, { endpoint });
+    }
+  };
+
+  /**
+   * Completes password reset using either a fresh TOTP code or a single-use recovery code.
+   * POST /auth/password-reset/complete
+   */
+  completePasswordReset = async (payload) => {
+    const endpoint = '/auth/password-reset/complete';
+    try {
+      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return await handleResponse(response, endpoint);
+    } catch (error) {
+      throw normalizeApiError(error, { endpoint });
     }
   };
 
   /**
    * Checks backend system health.
    * GET /auth/health
-   * 
-   * @returns {Promise<string>} Health status
    */
   healthCheck = async () => {
+    const endpoint = '/auth/health';
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/health`, { method: 'GET' });
-      return await handleResponse(response);
+      const response = await fetch(`${API_BASE_URL}${endpoint}`, { method: 'GET' });
+      return await handleResponse(response, endpoint);
     } catch (error) {
-      console.error('Health Check API Error:', error);
-      throw error;
+      throw normalizeApiError(error, { endpoint });
     }
   };
 }

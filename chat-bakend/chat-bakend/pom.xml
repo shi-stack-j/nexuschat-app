@@ -116,9 +116,50 @@
 			<artifactId>icu4j</artifactId>
 			<version>78.1</version>
 		</dependency>
+		<!-- Source: https://mvnrepository.com/artifact/org.apache.tika/tika-core -->
+<!--		To validate files -->
+		<dependency>
+			<groupId>org.apache.tika</groupId>
+			<artifactId>tika-core</artifactId>
+			<version>3.3.2</version>
+			<scope>compile</scope>
+		</dependency>
+		<!-- Source: https://mvnrepository.com/artifact/com.cloudinary/cloudinary-http44 -->
+<!--		This is to upload cloudinary service -->
+		<dependency>
+			<groupId>com.cloudinary</groupId>
+			<artifactId>cloudinary-http44</artifactId>
+			<version>1.39.0</version>
+			<scope>compile</scope>
+		</dependency>
+		<!-- Google libphonenumber for international/Indian mobile number validation and E.164 normalization -->
+		<dependency>
+			<groupId>com.googlecode.libphonenumber</groupId>
+			<artifactId>libphonenumber</artifactId>
+			<version>8.13.52</version>
+		</dependency>
+		<!-- Google Authenticator-compatible TOTP (RFC 6238) and QR code generation -->
+		<dependency>
+			<groupId>dev.samstevens.totp</groupId>
+			<artifactId>totp</artifactId>
+			<version>1.7.1</version>
+		</dependency>
 	</dependencies>
 
 	<build>
+		<resources>
+			<resource>
+				<directory>src/main/resources</directory>
+			</resource>
+			<!-- Include only the fresh schema bootstrap script (explicitly excludes migrations/V2*.sql) -->
+			<resource>
+				<directory>sql</directory>
+				<targetPath>sql</targetPath>
+				<includes>
+					<include>init-schema.sql</include>
+				</includes>
+			</resource>
+		</resources>
 		<plugins>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>

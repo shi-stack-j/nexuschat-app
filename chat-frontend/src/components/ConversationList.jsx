@@ -4,6 +4,7 @@ import useChat from '../hooks/useChat';
 import ConversationItem from './ConversationItem';
 import { SidebarSkeleton } from './SkeletonLoader';
 import toastHelper from '../utils/toastHelper';
+import { getApiErrorMessage } from '../utils/apiError';
 import { setSidebarOpen, setGlobalLoading } from '../features/ui/uiSlice';
 import { selectCurrentUserId } from '../features/auth/authSlice';
 
@@ -48,7 +49,7 @@ export const ConversationList = () => {
         toastHelper.success(`Connected with ${summary.receiver.nickName || summary.receiver.userId}`);
       }
     } catch (error) {
-      toastHelper.error(error.message || 'Failed to establish connection. User may not exist.');
+      toastHelper.error(getApiErrorMessage(error, 'Failed to establish connection. User may not exist.'));
     } finally {
       dispatch(setGlobalLoading(false));
     }

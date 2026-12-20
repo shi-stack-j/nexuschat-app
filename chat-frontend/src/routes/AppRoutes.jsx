@@ -1,42 +1,75 @@
 import { useEffect } from 'react';
-import { Routes, Route, Navigate } from 'react-router';
-import { useSelector } from 'react-redux';
-import { selectCurrentUserId } from '../features/auth/authSlice';
+import { Routes, Route, Navigate, useLocation } from 'react-router';
+import { useDispatch, useSelector } from 'react-redux';
+import {
+  clearCurrentUser,
+  selectAuthStatus,
+  selectToken,
+  setCurrentUser,
+} from '../features/auth/authSlice';
+import { selectGlobalLoading, selectTheme } from '../features/ui/uiSlice';
+import {
+  AUTH_STATUS,
+  getSafeRedirectPath,
+  resolveGuestRouteAction,
+  resolveProtectedRouteAction,
+} from '../utils/routeGuards';
+import { isAccessJwtUnexpired } from '../utils/jwtUtils';
+import userService from '../services/userService';
 
 // Import Pages
 import LandingPage from '../pages/LandingPage';
 import ChatPage from '../pages/ChatPage';
 import NotFoundPage from '../pages/NotFoundPage';
 import Loader from '../components/Loader';
-import { selectGlobalLoading, selectTheme } from '../features/ui/uiSlice';
 
-/**
- * PROTECTED ROUTE COMPONENT
- * 
- * Why this component exists:
- * - Secures pages like `/chat` by ensuring a User ID is present in the Redux store.
- * - If a user directly visits `/chat` without entering a session user ID, we redirect them to `/`.
- */
 const ProtectedRoute = ({ children }) => {
-  const currentUserId = useSelector(selectCurrentUserId);
+  const authStatus = useSelector(selectAuthStatus);
+  const location = useLocation();
+  const action = resolveProtectedRouteAction(authStatus);
 
-  if (!currentUserId) {
-    // Redirect to landing page if user has not entered an identity ID
-    return <Navigate to="/" replace />;
+  if (action === 'WAIT') {
+    return <Loader />;
   }
+  if (action === 'REDIRECT_LOGIN') {
+    return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}` }} />;
+  }
+  return children;
+};
 
+const GuestRoute = ({ children }) => {
+  const authStatus = useSelector(selectAuthStatus);
+  const location = useLocation();
+  const action = resolveGuestRouteAction(authStatus);
+
+  if (action === 'WAIT') {
+    return <Loader />;
+  }
+  if (action === 'REDIRECT_APP') {
+    const target = getSafeRedirectPath(location.state?.from, '/chat');
+    return <Navigate to={target} replace />;
+  }
   return children;
 };
 
 /**
  * ROUTING CONFIGURATION
- * 
- * Routes:
- * - `/` : Entry portal (LandingPage) where the user sets their ID.
- * - `/chat` : Main layout (ChatPage) displaying the sidebar, conversation thread, and active panels. Protected.
- * - `/*` : Fallback 404 page (NotFoundPage).
+ *
+ * Guest-only routes (redirect authenticated users to /chat):
+ * - `/`, `/login` : Sign in
+ * - `/signup`, `/register` : Registration & Google Authenticator enrollment
+ * - `/forgot-password` : Self-service TOTP / recovery-code password reset
+ *
+ * Authenticated routes (redirect unauthenticated/invalid/expired users to /login):
+ * - `/chat` : Main NexusChat workspace
+ *
+ * Fallback route:
+ * - `*` : 404 NotFoundPage
  */
 export const AppRoutes = () => {
+  const dispatch = useDispatch();
+  const authStatus = useSelector(selectAuthStatus);
+  const token = useSelector(selectToken);
   const isGlobalLoading = useSelector(selectGlobalLoading);
   const theme = useSelector(selectTheme);
 
@@ -48,24 +81,102 @@ export const AppRoutes = () => {
     }
   }, [theme]);
 
+  // Verify any stored unexpired JWT against the backend before resolving route guards
+  useEffect(() => {
+    if (authStatus !== AUTH_STATUS.INITIALIZING) {
+      return undefined;
+    }
+
+    let active = true;
+    if (!isAccessJwtUnexpired(token)) {
+      dispatch(clearCurrentUser());
+      return undefined;
+    }
+
+    userService
+      .getCurrentUser(token)
+      .then((profile) => {
+        if (!active) return;
+        if (!profile || !profile.userId) {
+          dispatch(clearCurrentUser());
+          return;
+        }
+        dispatch(
+          setCurrentUser({
+            userId: profile.userId,
+            nickname: profile.nickName || profile.userId,
+            avatarUrl: profile.avatarUrl,
+            token,
+          })
+        );
+      })
+      .catch(() => {
+        if (!active) return;
+        dispatch(clearCurrentUser());
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authStatus, token, dispatch]);
+
   return (
     <div className="h-full">
       {isGlobalLoading && <Loader />}
-      
+
       <Routes>
-        {/* Public landing portal */}
-        <Route path="/" element={<LandingPage />} />
-        
-        {/* Protected workspace */}
-        <Route 
-          path="/chat" 
+        {/* Guest-only auth routes */}
+        <Route
+          path="/"
+          element={
+            <GuestRoute>
+              <LandingPage key="root-login" initialMode="login" />
+            </GuestRoute>
+          }
+        />
+        <Route
+          path="/login"
+          element={
+            <GuestRoute>
+              <LandingPage key="login" initialMode="login" />
+            </GuestRoute>
+          }
+        />
+        <Route
+          path="/signup"
+          element={
+            <GuestRoute>
+              <LandingPage key="signup" initialMode="register" />
+            </GuestRoute>
+          }
+        />
+        <Route
+          path="/register"
+          element={
+            <GuestRoute>
+              <LandingPage key="register" initialMode="register" />
+            </GuestRoute>
+          }
+        />
+        <Route
+          path="/forgot-password"
+          element={
+            <GuestRoute>
+              <LandingPage key="forgot-password" initialMode="forgot-init" />
+            </GuestRoute>
+          }
+        />
+
+        {/* Authenticated workspace */}
+        <Route
+          path="/chat"
           element={
             <ProtectedRoute>
               <ChatPage />
             </ProtectedRoute>
-          } 
+          }
         />
-        
+
         {/* Fallback route */}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

@@ -1,6 +1,7 @@
 package com.shiv.chat_bakend.mapper;
 
 
+import com.shiv.chat_bakend.dto.message.MessageHistoryRowDto;
 import com.shiv.chat_bakend.dto.message.MessageReqDto;
 import com.shiv.chat_bakend.dto.message.MessageResDto;
 import com.shiv.chat_bakend.dto.reaction.MessageReactionDto;
@@ -31,6 +32,21 @@ public class MessageMapper {
         messageResDto.setDeletedFromEveryOne(messageEn.isDeletedForEveryOne());
         messageResDto.setEdited(messageEn.isEdited());
         messageResDto.setEditedAt(messageEn.getEditedAt());
+        messageResDto.setStatus(statusEnum);
+        messageResDto.setReactions(reactions);
+        return messageResDto;
+    }
+
+    public static MessageResDto toMessageResDto(MessageHistoryRowDto row, MessageStatusEnum statusEnum, List<MessageReactionDto> reactions) {
+        MessageResDto messageResDto = new MessageResDto();
+        messageResDto.setMessageId(row.getId());
+        messageResDto.setConversationId(row.getConversationId());
+        messageResDto.setContent(row.getContent());
+        messageResDto.setSenderId(row.getSenderId());
+        messageResDto.setReceivedAt(row.getSentAt());
+        messageResDto.setDeletedFromEveryOne(row.isDeletedForEveryOne());
+        messageResDto.setEdited(row.isEdited());
+        messageResDto.setEditedAt(row.getEditedAt());
         messageResDto.setStatus(statusEnum);
         messageResDto.setReactions(reactions);
         return messageResDto;

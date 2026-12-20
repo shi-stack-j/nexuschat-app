@@ -19,12 +19,21 @@ public interface ConversationRepo extends JpaRepository<ConversationEn , Long> {
 //    This method is used to fetch the Conversation by userId's
     Optional<ConversationEn> findByUserOne_UserIdAndUserTwo_UserId(String userOne ,String userTwo);
 //    This method is used to fetch the user Conversations by userId
-    @Query("""
-            SELECT c FROM ConversationEn c
-            WHERE c.userOne.userId=:user
-            OR c.userTwo.userId=:user
-            ORDER BY c.updatedAt DESC
-    """)
+    @Query(
+            value = """
+                SELECT c FROM ConversationEn c
+                JOIN FETCH c.userOne
+                JOIN FETCH c.userTwo
+                WHERE c.userOne.userId = :user
+                   OR c.userTwo.userId = :user
+                ORDER BY c.updatedAt DESC, c.id DESC
+            """,
+            countQuery = """
+                SELECT COUNT(c) FROM ConversationEn c
+                WHERE c.userOne.userId = :user
+                   OR c.userTwo.userId = :user
+            """
+    )
     Page<ConversationEn> findUserConversations(@Param("user") String user, Pageable pageable);
 
 //    To check that conversation exists or not

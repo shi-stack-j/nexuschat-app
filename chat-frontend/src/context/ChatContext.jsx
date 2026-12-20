@@ -139,12 +139,12 @@ export const ChatProvider = ({ children }) => {
     }
   }, [dispatch]);
 
-  // Fetch latest messages for a specific conversation
+  // Fetch latest messages for a specific conversation using cursor pagination
   const fetchMessages = useCallback(async (chatUserId, conversationId, currentUserId) => {
     if (!conversationId || !currentUserId || loadingMessagesRef.current) return;
     dispatch(setLoadingMessages(true));
     try {
-      const response = await messageService.getLatestMessages(conversationId);
+      const response = await messageService.getMessagesByCursor(conversationId, { size: 50 });
       const messagesList = response.content || [];
 
       // Backend returns newest first. Reverse to display oldest first (chronological).
@@ -168,12 +168,19 @@ export const ChatProvider = ({ children }) => {
         };
       });
 
-      // Cache under both conversationId (per layout instructions) and chatUserId (for hook lookup compatibility)
+      // Cache under both conversationId and chatUserId (for hook lookup compatibility)
       dispatch(setMessages({ key: conversationId, messages: reversed }));
       dispatch(setMessages({ key: chatUserId, messages: reversed }));
 
-      const isLastPage = response.last !== undefined ? response.last : (messagesList.length < 20);
-      const paginationData = { page: 0, hasMore: !isLastPage, loadingOlder: false };
+      const hasMore = response.hasMore !== undefined
+        ? Boolean(response.hasMore)
+        : (response.last !== undefined ? !response.last : messagesList.length >= 50);
+      const paginationData = {
+        hasMore,
+        loadingOlder: false,
+        nextBeforeSentAt: hasMore ? (response.nextBeforeSentAt || null) : null,
+        nextBeforeId: hasMore ? (response.nextBeforeId || null) : null
+      };
       dispatch(setPaginationInfo({ key: conversationId, ...paginationData }));
       dispatch(setPaginationInfo({ key: chatUserId, ...paginationData }));
     } catch (error) {
@@ -183,10 +190,10 @@ export const ChatProvider = ({ children }) => {
     }
   }, [dispatch]);
 
-  // Fetch older historical messages for infinite upward scroll pagination
+  // Fetch older historical messages for infinite upward scroll using cursor pagination
   const fetchOlderMessages = useCallback(async (chatUserId, conversationId) => {
     const targetChatUserId = chatUserId || selectedChatUserIdRef.current;
-    if (!targetChatUserId) return { count: 0 };
+    if (!targetChatUserId || loadingMessagesRef.current) return { count: 0 };
 
     let targetConvId = conversationId;
     if (!targetConvId) {
@@ -198,21 +205,36 @@ export const ChatProvider = ({ children }) => {
 
     if (!targetConvId) return { count: 0 };
 
-    // Retrieve latest pagination state from store / ref
-    const currentPagination = paginationRef.current[targetConvId] || paginationRef.current[targetChatUserId] || { page: 0, hasMore: true, loadingOlder: false };
-
-    if (!currentPagination.hasMore || currentPagination.loadingOlder) {
+    // Retrieve latest cursor pagination state from ref
+    const currentPagination = paginationRef.current[targetConvId] || paginationRef.current[targetChatUserId];
+    if (!currentPagination || !currentPagination.hasMore || currentPagination.loadingOlder) {
       return { count: 0 };
     }
 
-    const nextPage = (currentPagination.page || 0) + 1;
+    if (!currentPagination.nextBeforeSentAt || !currentPagination.nextBeforeId) {
+      dispatch(setPaginationInfo({
+        conversationId: targetConvId,
+        chatUserId: targetChatUserId,
+        hasMore: false,
+        loadingOlder: false,
+        nextBeforeSentAt: null,
+        nextBeforeId: null
+      }));
+      return { count: 0 };
+    }
 
     dispatch(setLoadingOlderMessages({ conversationId: targetConvId, chatUserId: targetChatUserId, loading: true }));
 
     try {
-      const response = await messageService.getLatestMessages(targetConvId, nextPage, 20);
+      const response = await messageService.getMessagesByCursor(targetConvId, {
+        beforeSentAt: currentPagination.nextBeforeSentAt,
+        beforeId: currentPagination.nextBeforeId,
+        size: 50
+      });
       const messagesList = response.content || [];
-      const isLastPage = response.last !== undefined ? response.last : (messagesList.length < 20);
+      const hasMore = response.hasMore !== undefined
+        ? Boolean(response.hasMore)
+        : (response.last !== undefined ? !response.last : messagesList.length >= 50);
 
       // Verify active chat selection hasn't changed during network request
       if (selectedChatUserIdRef.current && selectedChatUserIdRef.current.toLowerCase() !== targetChatUserId.toLowerCase()) {
@@ -246,11 +268,12 @@ export const ChatProvider = ({ children }) => {
         conversationId: targetConvId,
         chatUserId: targetChatUserId,
         messages: reversed,
-        page: nextPage,
-        hasMore: !isLastPage
+        hasMore,
+        nextBeforeSentAt: hasMore ? (response.nextBeforeSentAt || null) : null,
+        nextBeforeId: hasMore ? (response.nextBeforeId || null) : null
       }));
 
-      return { count: reversed.length, hasMore: !isLastPage };
+      return { count: reversed.length, hasMore };
     } catch (error) {
       console.error('Fetch older messages error:', error);
       dispatch(setLoadingOlderMessages({ conversationId: targetConvId, chatUserId: targetChatUserId, loading: false }));
@@ -355,6 +378,7 @@ export const ChatProvider = ({ children }) => {
         await conversationService.clearConversation(conv.conversationId);
       } catch (error) {
         console.error('Failed to clear conversation on backend:', error);
+        throw error;
       }
     }
     dispatch(clearConversationAction(chatUserId));

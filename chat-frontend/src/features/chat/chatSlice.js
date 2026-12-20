@@ -25,7 +25,7 @@ const initialState = {
   searchQuery: '',
   loadingConversations: false,
   loadingMessages: false,
-  pagination: {} // Keyed by conversationId or chatUserId -> { page: 0, hasMore: true, loadingOlder: false }
+  pagination: {} // Keyed by conversationId or chatUserId -> { hasMore: true, loadingOlder: false, nextBeforeSentAt: null, nextBeforeId: null }
 };
 
 const chatSlice = createSlice({
@@ -182,7 +182,7 @@ const chatSlice = createSlice({
       state.loadingMessages = action.payload;
     },
     setPaginationInfo: (state, action) => {
-      const { key, conversationId, chatUserId, page, hasMore, loadingOlder } = action.payload;
+      const { key, conversationId, chatUserId, hasMore, loadingOlder, nextBeforeSentAt, nextBeforeId } = action.payload;
       const keys = [];
       if (key) keys.push(key);
       if (conversationId) keys.push(conversationId);
@@ -194,11 +194,17 @@ const chatSlice = createSlice({
       const uniqueKeys = Array.from(new Set(keys));
 
       uniqueKeys.forEach((k) => {
-        const current = state.pagination[k] || { page: 0, hasMore: true, loadingOlder: false };
+        const current = state.pagination[k] || {
+          hasMore: true,
+          loadingOlder: false,
+          nextBeforeSentAt: null,
+          nextBeforeId: null
+        };
         state.pagination[k] = {
-          page: page !== undefined ? page : current.page,
           hasMore: hasMore !== undefined ? hasMore : current.hasMore,
-          loadingOlder: loadingOlder !== undefined ? loadingOlder : current.loadingOlder
+          loadingOlder: loadingOlder !== undefined ? loadingOlder : current.loadingOlder,
+          nextBeforeSentAt: nextBeforeSentAt !== undefined ? nextBeforeSentAt : current.nextBeforeSentAt,
+          nextBeforeId: nextBeforeId !== undefined ? nextBeforeId : current.nextBeforeId
         };
       });
     },
@@ -213,12 +219,17 @@ const chatSlice = createSlice({
       }
       const uniqueKeys = Array.from(new Set(keys));
       uniqueKeys.forEach((key) => {
-        const current = state.pagination[key] || { page: 0, hasMore: true, loadingOlder: false };
+        const current = state.pagination[key] || {
+          hasMore: true,
+          loadingOlder: false,
+          nextBeforeSentAt: null,
+          nextBeforeId: null
+        };
         state.pagination[key] = { ...current, loadingOlder: loading };
       });
     },
     prependMessages: (state, action) => {
-      const { conversationId, chatUserId, messages, page, hasMore } = action.payload;
+      const { conversationId, chatUserId, messages, hasMore, nextBeforeSentAt, nextBeforeId } = action.payload;
       const keys = [];
       if (conversationId) keys.push(conversationId);
       if (chatUserId) keys.push(chatUserId);
@@ -248,11 +259,17 @@ const chatSlice = createSlice({
 
         state.messages[key] = [...newUnique, ...currentList];
 
-        const currentPag = state.pagination[key] || { page: 0, hasMore: true, loadingOlder: false };
+        const currentPag = state.pagination[key] || {
+          hasMore: true,
+          loadingOlder: false,
+          nextBeforeSentAt: null,
+          nextBeforeId: null
+        };
         state.pagination[key] = {
-          page: page !== undefined ? page : currentPag.page,
           hasMore: hasMore !== undefined ? hasMore : currentPag.hasMore,
-          loadingOlder: false
+          loadingOlder: false,
+          nextBeforeSentAt: nextBeforeSentAt !== undefined ? nextBeforeSentAt : currentPag.nextBeforeSentAt,
+          nextBeforeId: nextBeforeId !== undefined ? nextBeforeId : currentPag.nextBeforeId
         };
       });
     },
@@ -654,6 +671,7 @@ const chatSlice = createSlice({
       state.searchQuery = '';
       state.loadingConversations = false;
       state.loadingMessages = false;
+      state.pagination = {};
     }
   }
 });
@@ -708,20 +726,20 @@ export const selectLoadingConversations = (state) => state.chat.loadingConversat
 export const selectLoadingMessages = (state) => state.chat.loadingMessages;
 
 export const selectPaginationInfo = (state, key) => {
-  if (!key) return { page: 0, hasMore: true, loadingOlder: false };
-  return state.chat.pagination[key] || { page: 0, hasMore: true, loadingOlder: false };
+  if (!key) return { hasMore: true, loadingOlder: false, nextBeforeSentAt: null, nextBeforeId: null };
+  return state.chat.pagination[key] || { hasMore: true, loadingOlder: false, nextBeforeSentAt: null, nextBeforeId: null };
 };
 
 export const selectActivePagination = (state) => {
   const activeUser = state.chat.selectedChatUserId;
-  if (!activeUser) return { page: 0, hasMore: true, loadingOlder: false };
+  if (!activeUser) return { hasMore: true, loadingOlder: false, nextBeforeSentAt: null, nextBeforeId: null };
   const summary = state.chat.conversations.find(
     (c) => c.receiver.userId.toLowerCase() === activeUser.toLowerCase()
   );
   if (summary && summary.conversationId && state.chat.pagination[summary.conversationId]) {
     return state.chat.pagination[summary.conversationId];
   }
-  return state.chat.pagination[activeUser] || { page: 0, hasMore: true, loadingOlder: false };
+  return state.chat.pagination[activeUser] || { hasMore: true, loadingOlder: false, nextBeforeSentAt: null, nextBeforeId: null };
 };
 
 export const selectActiveMessages = (state) => {

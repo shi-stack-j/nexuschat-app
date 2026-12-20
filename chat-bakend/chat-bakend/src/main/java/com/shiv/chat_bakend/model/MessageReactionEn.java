@@ -25,10 +25,6 @@ import java.time.LocalDateTime;
         },
         indexes = {
                 @Index(
-                        name = "idx_reaction_message",
-                        columnList = "message_id"
-                ),
-                @Index(
                         name = "idx_reaction_user",
                         columnList = "user_id"
                 )

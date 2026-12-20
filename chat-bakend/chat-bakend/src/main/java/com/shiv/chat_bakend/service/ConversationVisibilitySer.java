@@ -11,6 +11,7 @@ import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -44,7 +45,7 @@ public class ConversationVisibilitySer {
     private void createClearConversation(Long conversationId, String userId){
         if(userId==null )throw new RuntimeException("User not found");
         Optional<ConversationEn> conversationEn=conversationRepo.findAuthorizedConversation(conversationId,userId);
-        if(conversationEn.isEmpty())throw new RuntimeException("Conversation not found or Not authorized");
+        if(conversationEn.isEmpty())throw new AccessDeniedException("Conversation not found or not authorized.");
         UserEn currentUser=userRep.findByUserId(userId).orElseThrow(()->new RuntimeException("User Not found for the given id :- "+userId));
         ConversationVisibilityEn conversationVisibilityEn=ConversationVisibilityEn
                 .builder()
@@ -58,6 +59,9 @@ public class ConversationVisibilitySer {
     public ResponseEntity<?> getClearConversation(Long conversationId){
         if(conversationId==null || conversationId<=0)throw new RuntimeException("Conversation id is not correct");
         String userId=currentUserSer.getUserId();
+        if(!conversationRepo.existsConversationForUser(conversationId, userId)){
+            throw new AccessDeniedException("Conversation not found or not authorized.");
+        }
         Optional<ConversationVisibilityEn> visibilityEn = conversationVisibilityRepo.findClearConversation(conversationId,userId);
         if(visibilityEn.isEmpty())return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Conversation not found or unauthorized");
         VisibilityResponseDto responseDto=VisibilityResponseDto

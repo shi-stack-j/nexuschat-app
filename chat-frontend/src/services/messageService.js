@@ -2,26 +2,48 @@ import apiClient from './apiClient';
 
 class MessageService {
   /**
-   * Fetches latest messages for a specific conversation session.
-   * POST /messages/get/latestMessages
-   * 
-   * @param {number} conversationId 
-   * @param {number} page 
-   * @param {number} size 
-   * @returns {Promise<Object>} Page<MessageResDto>
+   * Fetches conversation messages using backend cursor pagination.
+   * POST /messages/get/cursorMessages
+   *
+   * @param {number} conversationId
+   * @param {Object} [options]
+   * @param {string|null} [options.beforeSentAt]
+   * @param {number|null} [options.beforeId]
+   * @param {number} [options.size=50]
+   * @returns {Promise<Object>} CursorPageResDto<MessageResDto>
    */
-  getLatestMessages = async (conversationId, page = 0, size = 20) => {
+  getMessagesByCursor = async (conversationId, { beforeSentAt = null, beforeId = null, size = 50 } = {}) => {
     try {
-      console.log("Conversation ID is :- ", conversationId);
-      let res=await apiClient.post(
-        `/messages/get/latestMessages?page=${page}&size=${size}&sort=sentAt,desc`,
-        { conversationId } );
-        console.log("Message response is :- ",res);
+      const payload = { conversationId, size };
+      if (beforeSentAt && beforeId) {
+        payload.beforeSentAt = beforeSentAt;
+        payload.beforeId = beforeId;
+      }
+      const res = await apiClient.post('/messages/get/cursorMessages', payload);
       return res;
     } catch (error) {
-      console.error(`Get Latest Messages API Error for ID ${conversationId}:`, error);
+      console.error(`Get Cursor Messages API Error for ID ${conversationId}:`, error);
       throw error;
     }
+  };
+
+  /**
+   * Fetches latest messages for a specific conversation session (delegates to cursor API).
+   *
+   * @param {number} conversationId
+   * @param {Object|number|null} [cursorOrPage=null]
+   * @param {number} [size=50]
+   * @returns {Promise<Object>} CursorPageResDto<MessageResDto>
+   */
+  getLatestMessages = async (conversationId, cursorOrPage = null, size = 50) => {
+    if (cursorOrPage && typeof cursorOrPage === 'object') {
+      return this.getMessagesByCursor(conversationId, {
+        beforeSentAt: cursorOrPage.beforeSentAt || null,
+        beforeId: cursorOrPage.beforeId || null,
+        size
+      });
+    }
+    return this.getMessagesByCursor(conversationId, { size });
   };
 
   /**
@@ -83,17 +105,17 @@ class MessageService {
 
   /**
    * REST-based fallback for sending messages when WebSocket is unavailable.
-   * POST /messages/send/message/
+   * POST /messages/send/message
    * 
-   * @param {Object} message - { receiver, content }
+   * @param {Object} message - { receiver, content, tempMessageId }
    * @param {string} currentUserId 
    * @param {number} conversationId 
-   * @returns {Promise<string>} Status message
+   * @returns {Promise<Object>} MessageResDto
    */
   sendMessageFallback = async (message, currentUserId, conversationId) => {
     try {
       return await apiClient.post(
-        '/messages/send/message/',
+        '/messages/send/message',
         {
           receiver: message.receiver,
           content: message.content,
@@ -102,7 +124,6 @@ class MessageService {
         },
         {
           headers: {
-            'X-Sender-Id': currentUserId,
             'X-Conversation-Id': String(conversationId)
           }
         }

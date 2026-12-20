@@ -1,26 +1,40 @@
 package com.shiv.chat_bakend.service;
 
-
-
+import com.shiv.chat_bakend.dto.message.CursorPageResDto;
+import com.shiv.chat_bakend.dto.message.MessageDeliveryStatusDto;
 import com.shiv.chat_bakend.dto.message.MessageEditReqDto;
+import com.shiv.chat_bakend.dto.message.MessageHistoryRowDto;
 import com.shiv.chat_bakend.dto.message.MessageReadReqDto;
 import com.shiv.chat_bakend.dto.message.MessageReqDto;
 import com.shiv.chat_bakend.dto.message.MessageResDto;
 import com.shiv.chat_bakend.dto.reaction.MessageReactionDto;
-import com.shiv.chat_bakend.dto.reaction.MessageReactionReqDto;
 import com.shiv.chat_bakend.enums.MessageStatusEnum;
+import com.shiv.chat_bakend.event.MessageDeletedEvent;
+import com.shiv.chat_bakend.event.MessageEditedEvent;
 import com.shiv.chat_bakend.mapper.MessageMapper;
-import com.shiv.chat_bakend.model.*;
+import com.shiv.chat_bakend.model.ConversationEn;
+import com.shiv.chat_bakend.model.ConversationVisibilityEn;
+import com.shiv.chat_bakend.model.MessageEn;
+import com.shiv.chat_bakend.model.UserEn;
 import com.shiv.chat_bakend.projection.MessageReactionProjection;
-import com.shiv.chat_bakend.repository.*;
-import jakarta.transaction.Transactional;
+import com.shiv.chat_bakend.repository.ConversationRepo;
+import com.shiv.chat_bakend.repository.ConversationVisibilityRepo;
+import com.shiv.chat_bakend.repository.MessageDeliveryRepo;
+import com.shiv.chat_bakend.repository.MessageReactionRepo;
+import com.shiv.chat_bakend.repository.MessageRepo;
+import com.shiv.chat_bakend.repository.MessageVisibilityRepo;
+import com.shiv.chat_bakend.repository.UserRep;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -31,7 +45,11 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
+@Slf4j
 public class MessageSer {
+    public static final int DEFAULT_PAGE_SIZE = 50;
+    public static final int MAX_PAGE_SIZE = 100;
+
     @Autowired
     private MessageRepo messageRepo;
     @Autowired
@@ -47,7 +65,7 @@ public class MessageSer {
     @Autowired
     private MessageVisibilityRepo messageVisibilityRepo;
     @Autowired
-    private NotificationServ notificationServ;
+    private ApplicationEventPublisher eventPublisher;
     @Autowired
     private UserBlockSer userBlockSer;
     @Autowired
@@ -55,150 +73,307 @@ public class MessageSer {
     @Autowired
     private MessageReactionRepo messageReactionRepo;
 
-    //    This is used to get the latest conversation messages
-    public ResponseEntity<?> getLatestConversationMessages(MessageReadReqDto reqDto, Pageable pageable){
-        String userId=currentUserSer.getUserId();
-        if(reqDto==null || reqDto.getConversationId()==null )return ResponseEntity.badRequest().body("Conversation Id is not valid");
-        System.out.println("Fetching the latest messages of conversation if L- "+reqDto.getConversationId());
-        Optional<ConversationVisibilityEn> conversationVisibilityEn=conversationVisibilityRepo.findClearConversation(reqDto.getConversationId(),userId);
-        LocalDateTime clearedAt=null;
-        if(conversationVisibilityEn.isPresent())clearedAt=conversationVisibilityEn.get().getClearedAt();
-        Set<Long> deletedMessageIds=messageVisibilityRepo.findDeletedMessageIds(userId, reqDto.getConversationId(),clearedAt);
-        Long conversationId=reqDto.getConversationId();
-        Page<MessageEn> messageEns;
-        if(deletedMessageIds.isEmpty()) messageEns=messageRepo.findMessagesOfConversation(conversationId,clearedAt,userId,pageable);
-        else messageEns=messageRepo.findMessagesOfConversationWithDeleted(conversationId,clearedAt,deletedMessageIds,userId,pageable);
-        List<MessageDeliveryEn> outGoingMessageDeliveryEn = List.of();
-        Set<Long> outGoingMessageIds=messageEns.stream()
-                .filter(msg -> msg.getSender().getUserId().equals(userId))
-                .map(msg -> msg.getId())
-                .collect(Collectors.toSet());
-        if(!outGoingMessageIds.isEmpty()){
-            outGoingMessageDeliveryEn=messageDeliveryRepo.findByMessage_IdIn(outGoingMessageIds);
+    /**
+     * Fetches conversation message history.
+     * Uses genuine cursor-based pagination (sentAt DESC, id DESC; LIMIT size+1; no OFFSET, no COUNT(*))
+     * for initial loads (page 0) and any request carrying a cursor pair.
+     * Falls back to deterministic OFFSET pagination only when legacy callers explicitly request page > 0 without a cursor.
+     */
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> getLatestConversationMessages(MessageReadReqDto reqDto, Pageable pageable) {
+        if (reqDto == null || reqDto.getConversationId() == null || reqDto.getConversationId() <= 0) {
+            return ResponseEntity.badRequest().body("Conversation Id is not valid");
         }
-        Map<Long, MessageStatusEnum> messageStatusMap =outGoingMessageDeliveryEn.stream()
-                .collect(Collectors.toMap(
-                        delivery -> delivery.getMessage().getId(),
-                         MessageDeliveryEn::getStatus
-                ));
-        List<Long> messageIds = messageEns.stream()
-                .map(MessageEn::getId)
-                .collect(Collectors.toList());
+        boolean hasBeforeSentAt = reqDto.getBeforeSentAt() != null;
+        boolean hasBeforeId = reqDto.getBeforeId() != null;
+        if (hasBeforeSentAt != hasBeforeId) {
+            return ResponseEntity.badRequest().body("Both beforeSentAt and beforeId must be provided together");
+        }
 
-        List<MessageReactionProjection> reactionProjections =
-                messageIds.isEmpty()
-                        ? List.of()
-                        : messageReactionRepo.findReactionsByMessageIds(messageIds);
+        int requestedSize = reqDto.getSize() != null
+                ? reqDto.getSize()
+                : (pageable != null && pageable.getPageSize() > 0 ? pageable.getPageSize() : DEFAULT_PAGE_SIZE);
+        int effectiveSize = Math.min(Math.max(requestedSize, 1), MAX_PAGE_SIZE);
 
-        Map<Long, List<MessageReactionDto>> reactionsMap =
-                reactionProjections.stream()
-                        .collect(Collectors.groupingBy(
-                                MessageReactionProjection::getMessageId,
-                                Collectors.mapping(
-                                        reaction -> new MessageReactionDto(
-                                                reaction.getUserId(),
-                                                reaction.getEmoji()
-                                        ),
-                                        Collectors.toList()
-                                )
-                        ));
-        Page<MessageResDto> messages=messageEns.map(msg->MessageMapper.toMessageResDto(msg,messageStatusMap.get(msg.getId()),reactionsMap.getOrDefault(msg.getId(), List.of())));
+        boolean useCursor = hasBeforeSentAt || pageable == null || pageable.getPageNumber() == 0;
+        if (useCursor) {
+            return getConversationMessagesByCursor(
+                    reqDto.getConversationId(),
+                    reqDto.getBeforeSentAt(),
+                    reqDto.getBeforeId(),
+                    effectiveSize
+            );
+        }
 
+        return getConversationMessagesLegacyPage(reqDto.getConversationId(), pageable);
+    }
+
+    /**
+     * Genuine cursor-based message history retrieval with deterministic (sentAt DESC, id DESC) ordering.
+     * Fetches {@code pageSize + 1} rows to compute {@code hasMore} accurately without issuing a COUNT(*) query.
+     */
+    @Transactional(readOnly = true)
+    public ResponseEntity<?> getConversationMessagesByCursor(
+            Long conversationId,
+            LocalDateTime beforeSentAt,
+            Long beforeId,
+            Integer requestedSize
+    ) {
+        if (conversationId == null || conversationId <= 0) {
+            return ResponseEntity.badRequest().body("Conversation Id is not valid");
+        }
+        if ((beforeSentAt != null) != (beforeId != null)) {
+            return ResponseEntity.badRequest().body("Both beforeSentAt and beforeId must be provided together");
+        }
+        if (beforeId != null && beforeId <= 0) {
+            return ResponseEntity.badRequest().body("Cursor message id must be greater than 0");
+        }
+
+        String userId = currentUserSer.getUserId();
+        if (userId == null || userId.isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("User is not authenticated");
+        }
+        if (!conversationRepo.existsConversationForUser(conversationId, userId)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Conversation not found or not authorized");
+        }
+
+        int effectiveSize = requestedSize == null
+                ? DEFAULT_PAGE_SIZE
+                : Math.min(Math.max(requestedSize, 1), MAX_PAGE_SIZE);
+
+        log.debug("Fetching cursor page for conversationId={}, beforeSentAt={}, beforeId={}, size={}",
+                conversationId, beforeSentAt, beforeId, effectiveSize);
+
+        Optional<ConversationVisibilityEn> conversationVisibilityEn =
+                conversationVisibilityRepo.findClearConversation(conversationId, userId);
+        LocalDateTime clearedAt = conversationVisibilityEn.map(ConversationVisibilityEn::getClearedAt).orElse(null);
+        Set<Long> deletedMessageIds = messageVisibilityRepo.findDeletedMessageIds(userId, conversationId, clearedAt);
+
+        Pageable fetchLimit = PageRequest.of(0, effectiveSize + 1);
+        List<MessageHistoryRowDto> rows = deletedMessageIds.isEmpty()
+                ? messageRepo.findMessagesByCursor(conversationId, clearedAt, userId, beforeSentAt, beforeId, fetchLimit)
+                : messageRepo.findMessagesByCursorWithDeleted(conversationId, clearedAt, deletedMessageIds, userId, beforeSentAt, beforeId, fetchLimit);
+
+        boolean hasMore = rows.size() > effectiveSize;
+        List<MessageHistoryRowDto> pageRows = hasMore ? rows.subList(0, effectiveSize) : rows;
+
+        List<MessageResDto> content = enrichMessageRows(pageRows, userId);
+
+        LocalDateTime nextBeforeSentAt = null;
+        Long nextBeforeId = null;
+        if (hasMore && !pageRows.isEmpty()) {
+            MessageHistoryRowDto oldest = pageRows.get(pageRows.size() - 1);
+            nextBeforeSentAt = oldest.getSentAt();
+            nextBeforeId = oldest.getId();
+        }
+
+        CursorPageResDto<MessageResDto> response = CursorPageResDto.<MessageResDto>builder()
+                .content(content)
+                .size(effectiveSize)
+                .hasMore(hasMore)
+                .nextBeforeSentAt(nextBeforeSentAt)
+                .nextBeforeId(nextBeforeId)
+                .last(!hasMore)
+                .numberOfElements(content.size())
+                .empty(content.isEmpty())
+                .build();
+
+        return ResponseEntity.ok(response);
+    }
+
+    private ResponseEntity<?> getConversationMessagesLegacyPage(Long conversationId, Pageable pageable) {
+        String userId = currentUserSer.getUserId();
+        if (userId == null || userId.isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("User is not authenticated");
+        }
+        if (!conversationRepo.existsConversationForUser(conversationId, userId)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Conversation not found or not authorized");
+        }
+
+        Optional<ConversationVisibilityEn> conversationVisibilityEn =
+                conversationVisibilityRepo.findClearConversation(conversationId, userId);
+        LocalDateTime clearedAt = conversationVisibilityEn.map(ConversationVisibilityEn::getClearedAt).orElse(null);
+        Set<Long> deletedMessageIds = messageVisibilityRepo.findDeletedMessageIds(userId, conversationId, clearedAt);
+
+        Pageable unsortedSafePage = PageRequest.of(
+                pageable.getPageNumber(),
+                Math.min(Math.max(pageable.getPageSize(), 1), MAX_PAGE_SIZE)
+        );
+        Page<MessageEn> messageEns = deletedMessageIds.isEmpty()
+                ? messageRepo.findMessagesOfConversation(conversationId, clearedAt, userId, unsortedSafePage)
+                : messageRepo.findMessagesOfConversationWithDeleted(conversationId, clearedAt, deletedMessageIds, userId, unsortedSafePage);
+
+        List<MessageHistoryRowDto> rows = messageEns.getContent().stream()
+                .map(msg -> new MessageHistoryRowDto(
+                        msg.getId(),
+                        msg.getConversation().getId(),
+                        msg.getContent(),
+                        msg.getSender().getUserId(),
+                        msg.isDeletedForEveryOne(),
+                        msg.isEdited(),
+                        msg.getEditedAt(),
+                        msg.getSentAt()
+                ))
+                .toList();
+
+        List<MessageResDto> enriched = enrichMessageRows(rows, userId);
+        Map<Long, MessageResDto> byId = enriched.stream()
+                .collect(Collectors.toMap(MessageResDto::getMessageId, dto -> dto, (a, b) -> a));
+
+        Page<MessageResDto> messages = messageEns.map(msg -> byId.get(msg.getId()));
         return ResponseEntity.ok(messages);
     }
-//    This method is used to manage the message flow
-//    It is responsible
-//    :- to create the message delivery record and
-//    :- to transfer the message
-//    :- to create the message in db
+
+    private List<MessageResDto> enrichMessageRows(List<MessageHistoryRowDto> pageRows, String userId) {
+        if (pageRows.isEmpty()) {
+            return List.of();
+        }
+
+        Set<Long> outgoingMessageIds = pageRows.stream()
+                .filter(row -> userId.equals(row.getSenderId()))
+                .map(MessageHistoryRowDto::getId)
+                .collect(Collectors.toSet());
+
+        Map<Long, MessageStatusEnum> messageStatusMap = outgoingMessageIds.isEmpty()
+                ? Map.of()
+                : messageDeliveryRepo.findStatusesByMessageIds(outgoingMessageIds).stream()
+                        .collect(Collectors.toMap(
+                                MessageDeliveryStatusDto::getMessageId,
+                                MessageDeliveryStatusDto::getStatus,
+                                MessageSer::preferHigherStatus
+                        ));
+
+        List<Long> messageIds = pageRows.stream()
+                .map(MessageHistoryRowDto::getId)
+                .toList();
+
+        Map<Long, List<MessageReactionDto>> reactionsMap = messageReactionRepo.findReactionsByMessageIds(messageIds)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        MessageReactionProjection::getMessageId,
+                        Collectors.mapping(
+                                reaction -> new MessageReactionDto(reaction.getUserId(), reaction.getEmoji()),
+                                Collectors.toList()
+                        )
+                ));
+
+        return pageRows.stream()
+                .map(row -> MessageMapper.toMessageResDto(
+                        row,
+                        messageStatusMap.get(row.getId()),
+                        reactionsMap.getOrDefault(row.getId(), List.of())
+                ))
+                .toList();
+    }
+
+    private static MessageStatusEnum preferHigherStatus(MessageStatusEnum a, MessageStatusEnum b) {
+        if (a == MessageStatusEnum.BLOCKED || b == MessageStatusEnum.BLOCKED) {
+            return MessageStatusEnum.BLOCKED;
+        }
+        if (a == MessageStatusEnum.READ || b == MessageStatusEnum.READ) {
+            return MessageStatusEnum.READ;
+        }
+        if (a == MessageStatusEnum.DELIVERED || b == MessageStatusEnum.DELIVERED) {
+            return MessageStatusEnum.DELIVERED;
+        }
+        return a != null ? a : b;
+    }
+
+    // This method is used to manage the message flow
     @Transactional
-    public MessageResDto sendMessage(MessageReqDto messageReqDto,String senderId,boolean isBlocked){
-        System.out.println("Sending the message user id is from Send Message :- "+senderId);
-        if(messageReqDto==null || senderId==null || senderId.isBlank())throw new RuntimeException("Message Request is not valid");
-        Optional<UserEn> sender=userRep.findByUserIdAndIsActiveTrueAndDeletedFalse(senderId);
-        if(sender.isEmpty())throw new RuntimeException("Sender is not valid");
-        Optional<UserEn> receiver=userRep.findByUserIdAndIsActiveTrueAndDeletedFalse(messageReqDto.getReceiver());
-        if(receiver.isEmpty())throw new RuntimeException("Receiver not found");
+    public MessageResDto sendMessage(MessageReqDto messageReqDto, String senderId, boolean isBlocked) {
+        log.debug("Sending message from senderId={}", senderId);
+        if (messageReqDto == null || senderId == null || senderId.isBlank()) {
+            throw new RuntimeException("Message Request is not valid");
+        }
+        Optional<UserEn> sender = userRep.findByUserIdAndIsActiveTrueAndDeletedFalse(senderId);
+        if (sender.isEmpty()) throw new RuntimeException("Sender is not valid");
+        Optional<UserEn> receiver = userRep.findByUserIdAndIsActiveTrueAndDeletedFalse(messageReqDto.getReceiver());
+        if (receiver.isEmpty()) throw new RuntimeException("Receiver not found");
         String firstUser;
         String secondUser;
-        if(sender.get().getUserId().compareTo(receiver.get().getUserId()) < 0){
-            secondUser=receiver.get().getUserId();
-            firstUser=sender.get().getUserId();
-        }else{
-            secondUser=sender.get().getUserId();;
-            firstUser=receiver.get().getUserId();
+        if (sender.get().getUserId().compareTo(receiver.get().getUserId()) < 0) {
+            secondUser = receiver.get().getUserId();
+            firstUser = sender.get().getUserId();
+        } else {
+            secondUser = sender.get().getUserId();
+            firstUser = receiver.get().getUserId();
         }
-        ConversationEn conversationEn=conversationRepo.findByUserOne_UserIdAndUserTwo_UserId(firstUser,secondUser).orElseThrow();
-        MessageEn messageEn = MessageMapper.toMessageEn(messageReqDto,sender.get(),receiver.get(),conversationEn);
-        MessageEn savedMessageEn=messageRepo.save(messageEn);
-        if(!isBlocked){
+        ConversationEn conversationEn = conversationRepo.findByUserOne_UserIdAndUserTwo_UserId(firstUser, secondUser).orElseThrow();
+        MessageEn messageEn = MessageMapper.toMessageEn(messageReqDto, sender.get(), receiver.get(), conversationEn);
+        MessageEn savedMessageEn = messageRepo.save(messageEn);
+        if (!isBlocked) {
             conversationEn.setLastMessageAt(savedMessageEn.getSentAt());
             conversationRepo.save(conversationEn);
         }
-        deliverySer.createDelivery(savedMessageEn,isBlocked);
-        MessageResDto messageResDto=MessageMapper.toMessageResDto(savedMessageEn,isBlocked?MessageStatusEnum.BLOCKED : MessageStatusEnum.SENT,List.of());
-        return messageResDto;
+        deliverySer.createDelivery(savedMessageEn, isBlocked);
+        return MessageMapper.toMessageResDto(
+                savedMessageEn,
+                isBlocked ? MessageStatusEnum.BLOCKED : MessageStatusEnum.SENT,
+                List.of()
+        );
     }
 
     @Transactional
-    public ResponseEntity<?> editMessage(MessageEditReqDto editReqDto){
-        if(editReqDto==null)return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Edit request is not valid");
-        String userId=currentUserSer.getUserId();
-        MessageEn messageEn=messageRepo.findAuthorizedMessageForSender(userId,editReqDto.getMessageId())
-                .orElseThrow(()->new RuntimeException("Message id is not correct or not authorized"));
-        Long conversationId=messageEn.getConversation().getId();
-        String receiverID=messageEn.getReceiver().getUserId();
-        boolean isDeleted= isDeletedFromBothSide(messageEn);
-        if(isDeleted)return ResponseEntity.badRequest().body("Message already deleted");
-        boolean isEditable=isEditable(messageEn);
-        if(!isEditable)return ResponseEntity.badRequest().body("Message edit window expired");
-        boolean isAlreadyDeleted=checkDeleteFromMySide(messageEn,conversationId,userId);
-        if (isAlreadyDeleted)return ResponseEntity.badRequest().body("Message already deleted");
-        if(messageEn.getOriginalContent()==null || messageEn.getOriginalContent().isEmpty()){
+    public ResponseEntity<?> editMessage(MessageEditReqDto editReqDto) {
+        if (editReqDto == null) return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Edit request is not valid");
+        String userId = currentUserSer.getUserId();
+        MessageEn messageEn = messageRepo.findAuthorizedMessageForSender(userId, editReqDto.getMessageId())
+                .orElseThrow(() -> new AccessDeniedException("Message not found or you are not authorized to edit it."));
+        Long conversationId = messageEn.getConversation().getId();
+        String receiverID = messageEn.getReceiver().getUserId();
+        boolean isDeleted = isDeletedFromBothSide(messageEn);
+        if (isDeleted) return ResponseEntity.badRequest().body("Message already deleted");
+        boolean isEditable = isEditable(messageEn);
+        if (!isEditable) return ResponseEntity.badRequest().body("Message edit window expired");
+        boolean isAlreadyDeleted = checkDeleteFromMySide(messageEn, conversationId, userId);
+        if (isAlreadyDeleted) return ResponseEntity.badRequest().body("Message already deleted");
+        if (messageEn.getOriginalContent() == null || messageEn.getOriginalContent().isEmpty()) {
             messageEn.setOriginalContent(messageEn.getContent());
         }
-        LocalDateTime editTime=LocalDateTime.now();
+        LocalDateTime editTime = LocalDateTime.now();
         messageEn.setEditedAt(editTime);
         messageEn.setContent(editReqDto.getNewContent());
         messageEn.setEdited(true);
-        notificationServ.notifyMessageEdit(editReqDto,receiverID,conversationId,editTime);
+        eventPublisher.publishEvent(new MessageEditedEvent(editReqDto, receiverID, conversationId, editTime));
         return ResponseEntity.ok("Message Updated Successfully");
-
     }
-    //    Delete from everyone
+
+    // Delete from everyone
     @Transactional
-    public ResponseEntity<?> deleteFromEveryOne(Long messageId){
-        if(messageId==null || messageId <=0)return ResponseEntity.badRequest().body("Message id is not correct");
-        String currUser=currentUserSer.getUserId();
-        Optional<MessageEn> messageEn=messageRepo.findAuthorizedMessageForSender(currUser,messageId);
-        if(messageEn.isEmpty())return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Message id not correct or not authorize");
-        boolean isDeleted= isDeletedFromBothSide(messageEn.get());
-        String receiverId=messageEn.get().getReceiver().getUserId();
-        Long conversationId=messageEn.get().getConversation().getId();
-        if(isDeleted)return ResponseEntity.badRequest().body("Message already deleted...");
-        boolean isEditable=isEditable(messageEn.get());
-        if(!isEditable)return ResponseEntity.ok().body("Message cannot be deleted");
-        LocalDateTime deleteTime=LocalDateTime.now();
+    public ResponseEntity<?> deleteFromEveryOne(Long messageId) {
+        if (messageId == null || messageId <= 0) return ResponseEntity.badRequest().body("Message id is not correct");
+        String currUser = currentUserSer.getUserId();
+        Optional<MessageEn> messageEn = messageRepo.findAuthorizedMessageForSender(currUser, messageId);
+        if (messageEn.isEmpty()) {
+            throw new AccessDeniedException("Message not found or you are not authorized to delete it.");
+        }
+        boolean isDeleted = isDeletedFromBothSide(messageEn.get());
+        String receiverId = messageEn.get().getReceiver().getUserId();
+        Long conversationId = messageEn.get().getConversation().getId();
+        if (isDeleted) return ResponseEntity.badRequest().body("Message already deleted...");
+        boolean isEditable = isEditable(messageEn.get());
+        if (!isEditable) return ResponseEntity.ok().body("Message cannot be deleted");
+        LocalDateTime deleteTime = LocalDateTime.now();
         messageEn.get().setDeletedAt(deleteTime);
         messageEn.get().setDeletedForEveryOne(true);
         messageEn.get().setOriginalContent(messageEn.get().getContent());
         messageEn.get().setContent("This message was deleted.");
-        notificationServ.notifyMessageDelete(messageId,receiverId,conversationId,deleteTime);
+        eventPublisher.publishEvent(new MessageDeletedEvent(messageId, receiverId, conversationId, deleteTime));
         return ResponseEntity.ok("Message Deleted Successfully");
     }
-    //    This method is to check that message is not already deleted
-    private boolean isDeletedFromBothSide(MessageEn messageEn){
+
+    private boolean isDeletedFromBothSide(MessageEn messageEn) {
         return messageEn.isDeletedForEveryOne();
     }
-    //    This method is used to check that message is editable or not
-    private boolean isEditable(MessageEn messageEn){return (Duration.between(messageEn.getSentAt(),LocalDateTime.now()).toMinutes() <= 30);}
 
-//    This service is used to check that is message DeletedFrom my side or did clear chat
-    private boolean checkDeleteFromMySide(MessageEn messageEn,Long conversationId, String userId){
-        boolean isAlreadyDeleted=messageVisibilityRepo.checkIsDeleted(userId,messageEn.getId());
-        if(isAlreadyDeleted)return true;
-        boolean isClearedBefore=conversationVisibilityRepo.checkIsMessageCleared(conversationId,userId,messageEn.getSentAt()).orElse(false);
-        return isClearedBefore;
+    private boolean isEditable(MessageEn messageEn) {
+        return Duration.between(messageEn.getSentAt(), LocalDateTime.now()).toMinutes() <= 30;
     }
 
+    private boolean checkDeleteFromMySide(MessageEn messageEn, Long conversationId, String userId) {
+        boolean isAlreadyDeleted = messageVisibilityRepo.checkIsDeleted(userId, messageEn.getId());
+        if (isAlreadyDeleted) return true;
+        return conversationVisibilityRepo.checkIsMessageCleared(conversationId, userId, messageEn.getSentAt()).orElse(false);
+    }
 }

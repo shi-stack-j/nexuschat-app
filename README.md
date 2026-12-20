@@ -216,7 +216,15 @@ chat-application/
 │   └── chat-bakend/
 │       ├── pom.xml                       # Maven build configuration
 │       ├── mvnw / mvnw.cmd              # Maven wrapper scripts
-│       └── src/main/java/com/shiv/chat_bakend/
+│       ├── sql/
+│       │   ├── init-schema.sql          # Fresh MySQL 8.0+ schema bootstrap script
+│       │   └── migrations/
+│       │       └── V2__auth_security_upgrade.sql # Non-destructive upgrade for existing DBs
+│       └── src/main/
+│           ├── resources/
+│           │   ├── application.properties                # Tracked defaults (env-var placeholders only)
+│           │   └── application-local.properties.example  # Copy to gitignored application-local.properties
+│           └── java/com/shiv/chat_bakend/
 │           ├── ChatBakendApplication.java       # Spring Boot entry point
 │           ├── configuration/
 │           │   ├── SecurityConfig.java          # Spring Security filter chain
@@ -273,7 +281,7 @@ chat-application/
 │   ├── package.json                      # NPM dependencies & scripts
 │   ├── vite.config.js                    # Vite build + proxy configuration
 │   ├── index.html                        # HTML entry point
-│   ├── .env                              # Environment variables
+│   ├── .env.example                      # Copy to gitignored .env for local development
 │   └── src/
 │       ├── main.jsx                      # React DOM render root
 │       ├── App.jsx                       # Provider shell (Redux + Context + Router)
@@ -345,21 +353,41 @@ Ensure the following are installed on your system:
 
 ---
 
-### 🗄️ Database Setup
+### 🗄️ Database Setup (Fresh Database Initialization)
 
-1. Start your MySQL server
+Because the backend defaults to `spring.jpa.hibernate.ddl-auto=validate` (`JPA_DDL_AUTO=validate`), Hibernate validates tables on startup instead of creating them automatically. Initialize an empty database before starting the backend for the first time:
 
-2. The application will **auto-create** the database on first run (via `createDatabaseIfNotExist=true`), but you can also create it manually:
+1. Start your MySQL 8.0+ server.
+
+2. Create an empty database (UTF-8 / `utf8mb4`):
 
 ```sql
-CREATE DATABASE IF NOT EXISTS chat_app;
+CREATE DATABASE IF NOT EXISTS chat_app CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-3. The schema is managed by Hibernate (`ddl-auto=update`) — tables will be created automatically.
+3. Apply the schema bootstrap script from the repository root:
+
+```bash
+# macOS / Linux / Git Bash
+mysql -u <db_username> -p chat_app < chat-bakend/chat-bakend/sql/init-schema.sql
+```
+
+```powershell
+# Windows PowerShell
+Get-Content -Raw chat-bakend\chat-bakend\sql\init-schema.sql | mysql -u <db_username> -p chat_app
+```
+
+> [!NOTE]
+> `chat-bakend/chat-bakend/sql/init-schema.sql` uses `CREATE TABLE IF NOT EXISTS`, so it is safe to re-run and will never drop or overwrite existing tables. It is intentionally stored outside `src/main/resources/` so Spring Boot never runs it automatically against production databases.
+
+> [!TIP]
+> Alternatively, for local-only development against an empty database, you may temporarily set `spring.jpa.hibernate.ddl-auto=update` in your gitignored `application-local.properties` (never in tracked `application.properties`). Production and default startup remain `validate`.
 
 ---
 
 ### ⚙️ Backend Setup
+
+Do **not** edit the tracked `src/main/resources/application.properties` file. It intentionally contains environment-variable placeholders with no fallback secrets.
 
 1. **Navigate to the backend directory:**
 
@@ -367,29 +395,79 @@ CREATE DATABASE IF NOT EXISTS chat_app;
 cd chat-bakend/chat-bakend
 ```
 
-2. **Configure the database connection** in `src/main/resources/application.properties`:
+2. **Choose how to supply configuration (Option A for local dev, Option B for env vars / CI / production):**
 
-```properties
-spring.datasource.url=jdbc:mysql://localhost:3306/chat_app?createDatabaseIfNotExist=true
-spring.datasource.username=root
-spring.datasource.password=your_password
-```
+   **Option A — Local development via gitignored `application-local.properties` (recommended):**
 
-3. **Configure JWT settings** (same file):
+   Copy the template to `src/main/resources/application-local.properties` (already ignored by `.gitignore`):
 
-```properties
-jwt.secret-key=your_base64_encoded_secret_key_here
-jwt.expiration-time=20m
-```
+   ```bash
+   # macOS / Linux
+   cp src/main/resources/application-local.properties.example src/main/resources/application-local.properties
+
+   # Windows PowerShell
+   Copy-Item src\main\resources\application-local.properties.example src\main\resources\application-local.properties
+   ```
+
+   Edit `src/main/resources/application-local.properties` with your local values:
+
+   ```properties
+   spring.datasource.url=jdbc:mysql://localhost:3306/chat_app?useSSL=false&serverTimezone=UTC&rewriteBatchedStatements=true
+   spring.datasource.username=your_db_username
+   spring.datasource.password=your_db_password
+
+   # Optional for local dev only (defaults to validate)
+   spring.jpa.hibernate.ddl-auto=validate
+
+   # Base64-encoded HMAC-SHA256+ secret key (minimum 256 bits / 32 random bytes)
+   jwt.secret-key=your_base64_encoded_jwt_secret_key
+
+   # Required by CloudinaryConfig at startup
+   cloudinary.cloud-name=your_cloudinary_cloud_name
+   cloudinary.api-key=your_cloudinary_api_key
+   cloudinary.api-secret=your_cloudinary_api_secret
+   ```
+
+   **Option B — Environment variables (required for CI/CD and production):**
+
+   ```bash
+   # Linux / macOS
+   export DB_URL="jdbc:mysql://localhost:3306/chat_app?useSSL=false&serverTimezone=UTC&rewriteBatchedStatements=true"
+   export DB_USERNAME="your_db_username"
+   export DB_PASSWORD="your_db_password"
+   export JWT_SECRET_KEY="your_base64_encoded_jwt_secret_key"
+   export CLOUDINARY_CLOUD_NAME="your_cloudinary_cloud_name"
+   export CLOUDINARY_API_KEY="your_cloudinary_api_key"
+   export CLOUDINARY_API_SECRET="your_cloudinary_api_secret"
+   # Optional overrides (showing actual defaults)
+   export JPA_DDL_AUTO="validate"
+   export JPA_SHOW_SQL="false"
+   ```
+
+   ```powershell
+   # Windows PowerShell
+   $env:DB_URL="jdbc:mysql://localhost:3306/chat_app?useSSL=false&serverTimezone=UTC&rewriteBatchedStatements=true"
+   $env:DB_USERNAME="your_db_username"
+   $env:DB_PASSWORD="your_db_password"
+   $env:JWT_SECRET_KEY="your_base64_encoded_jwt_secret_key"
+   $env:CLOUDINARY_CLOUD_NAME="your_cloudinary_cloud_name"
+   $env:CLOUDINARY_API_KEY="your_cloudinary_api_key"
+   $env:CLOUDINARY_API_SECRET="your_cloudinary_api_secret"
+   ```
 
 > [!IMPORTANT]
-> Replace `jwt.secret-key` with a strong, Base64-encoded secret key in production. The key must be at least 256 bits for HMAC-SHA.
+> - Generate a strong random Base64-encoded `JWT_SECRET_KEY` (at least 256 bits / 32 random bytes), e.g., `openssl rand -base64 32`.
+> - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` are **required at startup** by `CloudinaryConfig`.
+> - Do **not** leave `src/main/resources/application-local.properties` present when building a release JAR, or Maven will bundle it into `target/classes/`. Supply environment variables instead (or pass an external `file:application-local.properties` next to the JAR).
 
-4. **Build and run the backend:**
+3. **Start the backend:**
 
 ```bash
-# Using Maven Wrapper
+# macOS / Linux (Maven Wrapper)
 ./mvnw spring-boot:run
+
+# Windows (Maven Wrapper)
+.\mvnw.cmd spring-boot:run
 
 # Or using Maven directly
 mvn spring-boot:run
@@ -413,7 +491,17 @@ cd chat-frontend
 npm install
 ```
 
-3. **Configure environment variables** in `.env`:
+3. **Create `.env` from `.env.example`:**
+
+```bash
+# macOS / Linux
+cp .env.example .env
+
+# Windows PowerShell
+Copy-Item .env.example .env
+```
+
+Default values in `.env.example` (non-secret local URLs):
 
 ```env
 VITE_API_BASE_URL=/chat-app/v1
@@ -432,20 +520,51 @@ The frontend will start on **`http://localhost:5173`** with API proxy configured
 
 ## ⚙️ Environment Variables
 
-### Backend (`application.properties`)
+### Backend (resolved by `src/main/resources/application.properties`)
 
-| Property | Description | Default |
-|:---------|:------------|:--------|
-| `server.servlet.context-path` | Base URL path for all API endpoints | `/chat-app/v1` |
-| `spring.datasource.url` | MySQL JDBC connection URL | `jdbc:mysql://localhost:3306/chat_app` |
-| `spring.datasource.username` | MySQL username | `root` |
-| `spring.datasource.password` | MySQL password | — |
-| `spring.jpa.hibernate.ddl-auto` | Schema management strategy | `update` |
-| `spring.jpa.show-sql` | Log SQL queries to console | `true` |
-| `jwt.secret-key` | Base64-encoded HMAC signing key | — |
-| `jwt.expiration-time` | JWT token lifetime (supports `m`, `h`, `d` suffixes) | `20m` |
+All sensitive settings are **required** via environment variables or gitignored `application-local.properties` (there are no hardcoded fallback credentials).
 
-### Frontend (`.env`)
+| Environment Variable | Property Mapped | Description | Default |
+|:---------------------|:----------------|:------------|:--------|
+| `DB_URL` | `spring.datasource.url` | MySQL JDBC connection URL | **Required** |
+| `DB_USERNAME` | `spring.datasource.username` | MySQL username | **Required** |
+| `DB_PASSWORD` | `spring.datasource.password` | MySQL password | **Required** |
+| `JWT_SECRET_KEY` | `jwt.secret-key` | Base64-encoded HMAC signing key (≥ 256 bits) | **Required** |
+| `JWT_EXPIRATION_TIME` | `jwt.expiration-time` | JWT token lifetime (supports `m`, `h`, `d`) | `20m` |
+| `TOTP_ENCRYPTION_KEY` | `totp.encryption-key` | Base64-encoded 32-byte (256-bit) AES-GCM key for TOTP secrets at rest (`openssl rand -base64 32`) | **Required** |
+| `TOTP_ISSUER` | `totp.issuer` | Issuer label shown in Google Authenticator | `NexusChat` |
+| `TOTP_ALLOWED_DRIFT_STEPS` | `totp.allowed-drift-steps` | Allowed 30-second clock-drift steps (`0`–`3`) | `1` |
+| `TOTP_ENROLLMENT_TTL_MINUTES` | `totp.enrollment-ttl-minutes` | Pending TOTP enrollment session TTL (minutes) | `30` |
+| `RATE_LIMIT_REGISTER_MAX` | `security.rate-limit.register.max-attempts` | Max registration attempts per window (per IP) | `10` |
+| `RATE_LIMIT_REGISTER_WINDOW_SECONDS` | `security.rate-limit.register.window-seconds` | Registration rate-limit window (seconds) | `300` |
+| `RATE_LIMIT_TOTP_MAX` | `security.rate-limit.totp.max-attempts` | Max TOTP verification attempts per window | `5` |
+| `RATE_LIMIT_TOTP_WINDOW_SECONDS` | `security.rate-limit.totp.window-seconds` | TOTP rate-limit window (seconds) | `300` |
+| `RATE_LIMIT_RESET_MAX` | `security.rate-limit.reset.max-attempts` | Max password-reset attempts per window | `5` |
+| `RATE_LIMIT_RESET_WINDOW_SECONDS` | `security.rate-limit.reset.window-seconds` | Password-reset rate-limit window (seconds) | `600` |
+| `CLOUDINARY_CLOUD_NAME` | `cloudinary.cloud-name` | Cloudinary cloud name | **Required** |
+| `CLOUDINARY_API_KEY` | `cloudinary.api-key` | Cloudinary API key | **Required** |
+| `CLOUDINARY_API_SECRET` | `cloudinary.api-secret` | Cloudinary API secret | **Required** |
+| `JPA_DDL_AUTO` | `spring.jpa.hibernate.ddl-auto` | Hibernate schema strategy | `validate` |
+| `JPA_SHOW_SQL` | `spring.jpa.show-sql` | Log SQL queries to console | `false` |
+| `HIBERNATE_JDBC_BATCH_SIZE` | `spring.jpa.properties.hibernate.jdbc.batch_size` | Hibernate JDBC batch size (`UPDATE`/`DELETE`) | `50` |
+| `HIKARI_POOL_NAME` | `spring.datasource.hikari.pool-name` | HikariCP pool name | `NexusChatHikariPool` |
+| `HIKARI_MAX_POOL_SIZE` | `spring.datasource.hikari.maximum-pool-size` | Max DB connections per instance | `20` |
+| `HIKARI_MIN_IDLE` | `spring.datasource.hikari.minimum-idle` | Minimum idle DB connections | `5` |
+| `HIKARI_IDLE_TIMEOUT_MS` | `spring.datasource.hikari.idle-timeout` | Idle connection timeout (ms) | `300000` |
+| `HIKARI_CONNECTION_TIMEOUT_MS` | `spring.datasource.hikari.connection-timeout` | Connection borrow timeout (ms) | `20000` |
+| `HIKARI_MAX_LIFETIME_MS` | `spring.datasource.hikari.max-lifetime` | Max connection lifetime (ms) | `1200000` |
+| `CHAT_EXECUTOR_POOL_SIZE` | `chat.executor.thread-pool-size` | Serial notification worker pool size | `16` |
+| `CHAT_EXECUTOR_GLOBAL_QUEUE_CAPACITY` | `chat.executor.global-queue-capacity` | Worker pool queue capacity | `10000` |
+| `CHAT_EXECUTOR_MAX_GLOBAL_PENDING` | `chat.executor.max-global-pending-tasks` | Max global queued notification tasks | `10000` |
+| `CHAT_EXECUTOR_MAX_PER_CONV` | `chat.executor.max-pending-per-conversation` | Max queued tasks per conversation | `500` |
+| `CHAT_EXECUTOR_MAX_SCHEDULE_RETRIES` | `chat.executor.max-schedule-retries` | Max drain reschedule retries | `3` |
+| `CHAT_EXECUTOR_SCHEDULE_RETRY_DELAY_MS` | `chat.executor.schedule-retry-delay-ms` | Base retry backoff delay (ms) | `25` |
+| `APP_LOG_LEVEL` | `logging.level.com.shiv.chat_bakend` | Application package log level | `INFO` |
+| `HIBERNATE_SQL_LOG_LEVEL` | `logging.level.org.hibernate.SQL` | Hibernate SQL logger level | `WARN` |
+
+*(Fixed non-secret default: `server.servlet.context-path=/chat-app/v1`, `spring.jpa.open-in-view=false`.)*
+
+### Frontend (`.env`, copied from `.env.example`)
 
 | Variable | Description | Default |
 |:---------|:------------|:--------|
@@ -469,12 +588,14 @@ net start mysql       # Windows
 **Terminal 2 — Backend:**
 ```bash
 cd chat-bakend/chat-bakend
-./mvnw spring-boot:run
+# Ensure application-local.properties exists OR required env vars are exported
+./mvnw spring-boot:run    # Windows: .\mvnw.cmd spring-boot:run
 ```
 
 **Terminal 3 — Frontend:**
 ```bash
 cd chat-frontend
+# Ensure .env exists (copied from .env.example)
 npm run dev
 ```
 
@@ -483,9 +604,10 @@ npm run dev
 ### Production Build
 
 ```bash
-# Backend
+# Backend (ensure src/main/resources/application-local.properties is absent before packaging)
 cd chat-bakend/chat-bakend
 ./mvnw clean package -DskipTests
+# Supply DB_*, JWT_SECRET_KEY, and CLOUDINARY_* via environment variables
 java -jar target/chat-bakend-0.0.1-SNAPSHOT.jar
 
 # Frontend
@@ -496,7 +618,44 @@ npm run preview
 
 ---
 
-## 🔐 Authentication Flow
+## 🔐 Authentication & Account Security
+
+NexusChat uses a **zero-cost authentication stack** (no email OTP, SMS OTP, or paid verification APIs) built on JWTs, Google Authenticator-compatible TOTP (RFC 6238), and single-use recovery codes.
+
+### Registration & Google Authenticator Enrollment Flow
+1. User submits **Full Name**, **User ID** (`4–20` chars, letters/numbers/`_`), **Email** (trimmed & lowercased, case-insensitively unique), **Mobile Number** (India `+91`, validated & E.164-normalized via Google `libphonenumber`), **Password** (`4–72` chars with upper, lower, digit, special char, no leading/trailing spaces), and **Confirm Password**.
+2. Backend stores the account in **`PENDING_TOTP`** status (`isActive=false`, `totpEnabled=false`, `phoneVerified=false`), encrypts a unique CSPRNG Base32 TOTP secret using **AES-256-GCM** (`TOTP_ENCRYPTION_KEY`), and returns a single-purpose enrollment token plus a QR code (`otpauth://totp/NexusChat:...`) and manual setup key.
+3. User scans the QR code in Google Authenticator and submits the 6-digit code to `POST /auth/totp/confirm`.
+4. Only after atomic, replay-protected TOTP verification succeeds does the account become `ACTIVE` and return **10 single-use recovery codes** (displayed **once**; only domain-separated HMAC-SHA256 hashes are stored).
+
+### Password Policy
+* `4–72` characters (BCrypt max input safe limit).
+* At least one uppercase letter, one lowercase letter, one digit, and one special character.
+* No leading or trailing whitespace.
+* Password confirmation must match; password change/reset rejects reusing the current password.
+* Password change and reset increment `token_version` atomically, invalidating all previously issued JWTs.
+
+### Password Change & Forgot Password (No Email/SMS)
+* **Password Change** (`POST /account/security/password/change`, authenticated via JWT): requires current password, fresh 6-digit Google Authenticator code, new password, and confirmation.
+* **Forgot Password** (`POST /auth/password-reset/initiate` + `POST /auth/password-reset/complete`): anti-enumeration uniform initiation response; requires either a fresh 6-digit TOTP code OR a single-use recovery code along with the new password and confirmation.
+* **Recovery Codes** (`POST /account/security/recovery-codes/regenerate`): generates 10 new single-use codes after fresh TOTP verification and invalidates all previous codes.
+
+### Existing Users & Database Upgrade
+* For existing databases, run the **non-destructive migration**:
+  ```bash
+  mysql -u <db_username> -p chat_app < chat-bakend/chat-bakend/sql/migrations/V2__auth_security_upgrade.sql
+  ```
+* Existing users default to `account_status='ACTIVE'`, `totp_enabled=0`, `phone_verified=0`, and `token_version=0` — they are **not** locked out of normal login or chat access.
+* Existing users can enroll Google Authenticator anytime from **Sidebar menu → Account Security**.
+
+### Security & Verification Limitations
+* **Email and phone ownership are NOT verified yet** — `libphonenumber` validates Indian numbering plans and plausibility only; it cannot verify reachability or ownership (`phoneVerified` always defaults to `false`).
+* **Rate limiting is in-memory** — protects a single application instance only. Multi-instance horizontal deployments require a shared store (e.g., Redis) or API gateway rate limiting.
+* **TOTP Encryption Key** — generate with `openssl rand -base64 32` (exact 32-byte key). The application fails securely at startup if `TOTP_ENCRYPTION_KEY` is missing or invalid.
+
+---
+
+## 🔐 Authentication Flow (JWT Architecture)
 
 NexusChat implements a **dual-layer stateless authentication system** that secures both REST API endpoints and WebSocket STOMP connections independently.
 

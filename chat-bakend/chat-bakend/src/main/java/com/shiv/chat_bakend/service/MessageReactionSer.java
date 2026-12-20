@@ -15,6 +15,7 @@ import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
@@ -81,8 +82,8 @@ public class MessageReactionSer {
                 currUserId,
                 messageId
         ).orElseThrow(
-                () -> new RuntimeException(
-                        "Message not found or you are not allowed to react on this message"
+                () -> new AccessDeniedException(
+                        "Message not found or you are not allowed to react on this message."
                 )
         );
     }
