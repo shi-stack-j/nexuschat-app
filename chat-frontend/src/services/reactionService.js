@@ -18,7 +18,6 @@ class ReactionService {
    */
   addOrUpdateReaction = async (messageId, emoji) => {
     try {
-      console.log(`Adding/updating reaction ${emoji} for message ID ${messageId}`);
       return await apiClient.post('/reactions/add-update', {
         messageId: Number(messageId),
         emoji
@@ -38,7 +37,6 @@ class ReactionService {
    */
   removeReaction = async (messageId) => {
     try {
-      console.log(`Removing reaction for message ID ${messageId}`);
       return await apiClient.delete(`/reactions/remove/${Number(messageId)}`);
     } catch (error) {
       console.error(`Remove Reaction API Error for message ID ${messageId}:`, error);

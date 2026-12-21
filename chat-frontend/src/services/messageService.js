@@ -54,8 +54,7 @@ class MessageService {
    * @param {string} currentUserId 
    * @returns {Promise<string>} Status message
    */
-  markAsRead = async (conversationId, currentUserId) => {
-    console.log(`Marking messages as read for conversation ${conversationId} and user ${currentUserId}`);
+  markAsRead = async (conversationId) => {
     try {
       return await apiClient.post(
         '/messages/mark/read',
@@ -71,17 +70,15 @@ class MessageService {
    * Marks all messages for the current user as delivered.
    * POST /messages/mark/delivered
    * 
-   * @param {string} currentUserId 
    * @returns {Promise<string>} Status message
    */
-  markAsDelivered = async (currentUserId) => {
-    console.log(`Marking messages as delivered for user ${currentUserId}`);
+  markAsDelivered = async () => {
     try {
       return await apiClient.post(
         '/messages/mark/delivered',null
       );
     } catch (error) {
-      console.error(`Mark As Delivered API Error for user ${currentUserId}:`, error);
+      console.error('Mark As Delivered API Error:', error);
       throw error;
     }
   };
@@ -144,7 +141,6 @@ class MessageService {
    */
   editMessage = async (messageId, newContent) => {
     try {
-      console.log(`Editing message ID ${messageId} with new content: ${newContent}`);
       return await apiClient.put('/messages/edit', {
         messageId: Number(messageId),
         newContent

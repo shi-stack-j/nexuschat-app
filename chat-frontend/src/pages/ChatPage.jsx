@@ -88,11 +88,9 @@ export const ChatPage = () => {
 
           // 1. Subscribe to user-specific messages destination (convertAndSendToUser)
           const messagesQueue = '/user/queue/messages';
-          console.log('Subscribing to STOMP messages destination:', messagesQueue);
           chatService.subscribeToMessages(messagesQueue, (msg) => {
             try {
               const body = JSON.parse(msg.body);
-              console.log('STOMP Message received:', body);
 
               const { conversationId, content, senderId, receivedAt } = body;
               const realMessageId = body.messageId || body.id;
@@ -146,7 +144,6 @@ export const ChatPage = () => {
               // Automatically send Delivery ACK for the newly received incoming message using backend messageId
               if (realMessageId) {
                 try {
-                  console.log('Sending automatic delivery ack for message ID:', realMessageId);
                   chatService.sendDeliveryAck(realMessageId);
                 } catch (ackErr) {
                   console.error('Failed to send automatic delivery ack:', ackErr);
@@ -161,16 +158,12 @@ export const ChatPage = () => {
           const handleNotification = (msg) => {
             try {
               const body = JSON.parse(msg.body);
-              console.log('STOMP Notification Event received:', body);
               if (body && body.eventType) {
                 const { eventType, payload } = body;
-              
-                console.log(`Notification Event Type: ${eventType}, Payload:`, payload);
+
                 if (eventType === 'USER_ONLINE') {
-                  console.log(`User ${payload.userId} is now online.`);
                   dispatch(updateUserPresence({ userId: payload.userId, online: true }));
                 } else if (eventType === 'USER_OFFLINE') {
-                  console.log(`User ${payload.userId} is now offline.`);
                   dispatch(updateUserPresence({ userId: payload.userId, online: false }));
                 } else if (eventType === 'USER_TYPING') {
                   dispatch(setTypingStatus({ userId: payload.senderId, typing: payload.typing }));
@@ -210,7 +203,6 @@ export const ChatPage = () => {
                     content: payload.content
                   }));
                 } else if (eventType === 'MESSAGE_REACTION') {
-                  console.log('Dispatching MESSAGE_REACTION event to Redux store:', payload);
                   dispatch(updateMessageReaction({
                     conversationId: payload.conversationId,
                     messageId: payload.messageId,
@@ -219,7 +211,7 @@ export const ChatPage = () => {
                     action: payload.action
                   }));
                 } else {
-                  console.log('Unhandled WebSocket event type:', eventType);
+                  console.warn('Unhandled WebSocket event type received.');
                 }
               }
             } catch (err) {
@@ -227,7 +219,6 @@ export const ChatPage = () => {
             }
           };
 
-          console.log('Subscribing to STOMP notifications destination /user/queue/notifications');
           chatService.subscribeToMessages('/user/queue/notifications', handleNotification);
           chatService.subscribeToMessages('/user/queue/notification', handleNotification);
         },
@@ -308,7 +299,6 @@ export const ChatPage = () => {
     };
 
     // 1. Append message locally in logs cache
-    console.log("Sending the message :- ", messagePayload);
     addMessage(selectedChatUserId, messagePayload);
 
     // 2. Update conversation summary last message preview instantly

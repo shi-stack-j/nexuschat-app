@@ -9,16 +9,11 @@ const handleResponse = async (response, endpoint = '') => {
   if (!response.ok) {
     throw await parseApiErrorResponse(response, endpoint);
   }
-  let data;
   const contentType = response.headers.get('content-type');
   if (contentType && contentType.includes('application/json')) {
-    data = await response.json();
-    console.log('API Response JSON:', data);
-    return data;
+    return await response.json();
   }
-  data = await response.text();
-  console.log('API Response Text:', data);
-  return data;
+  return await response.text();
 };
 
 /**
@@ -46,7 +41,6 @@ const apiClient = {
       ...options,
       headers,
     };
-    console.log(`API Request: ${config.method || 'GET'} ${endpoint}`, config);
     let response;
     try {
       response = await fetch(`${API_BASE_URL}${endpoint}`, config);
@@ -75,7 +69,6 @@ const apiClient = {
   },
 
   post: (endpoint, body, options = {}) => {
-    console.log(`POST Request to ${endpoint} with body:`, body);
     const config = {
       ...options,
       method: 'POST',

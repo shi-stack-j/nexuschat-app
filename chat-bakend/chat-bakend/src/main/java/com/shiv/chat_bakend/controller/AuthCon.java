@@ -4,7 +4,6 @@ import com.shiv.chat_bakend.dto.auth.*;
 import com.shiv.chat_bakend.service.AccountSecurityService;
 import com.shiv.chat_bakend.service.AuthSer;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -74,15 +73,5 @@ public class AuthCon {
     @GetMapping("/health")
     public String checkHealth() {
         return "Server is running";
-    }
-
-    @GetMapping("/session")
-    public String getSession(HttpServletRequest servletRequest) {
-        HttpSession session = servletRequest.getSession();
-        Integer count = (Integer) session.getAttribute("count");
-        if (count == null) count = 1;
-        else count++;
-        session.setAttribute("count", count);
-        return "SessionId : " + session.getId() + " Count : " + count;
     }
 }

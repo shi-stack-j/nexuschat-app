@@ -1,5 +1,6 @@
 package com.shiv.chat_bakend.security;
 
+import com.shiv.chat_bakend.configuration.CorsConfig;
 import com.shiv.chat_bakend.configuration.SecurityConfig;
 import com.shiv.chat_bakend.controller.AccountSecurityCon;
 import com.shiv.chat_bakend.controller.AuthCon;
@@ -34,7 +35,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(controllers = {AuthCon.class, AccountSecurityCon.class})
-@Import({SecurityConfig.class, JwtFilter.class, GlobalExceptionHandler.class})
+@Import({CorsConfig.class, SecurityConfig.class, JwtFilter.class, GlobalExceptionHandler.class})
 class AuthExceptionSecurityIntegrationTest {
 
     @Autowired

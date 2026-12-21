@@ -3,7 +3,6 @@ package com.shiv.chat_bakend.controller;
 
 
 import com.shiv.chat_bakend.service.UserSer;
-import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,8 +24,7 @@ public class UserCon {
         return userSer.getUser(userId);
     }
     @GetMapping("/current/user")
-    public ResponseEntity<?> currentUser(HttpServletRequest servletRequest){
-        System.out.println("Session id :- "+servletRequest.getSession().getId());
+    public ResponseEntity<?> currentUser(){
         return userSer.getCurrentUser();
     }
 }

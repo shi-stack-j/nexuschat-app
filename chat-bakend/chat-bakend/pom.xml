@@ -37,6 +37,10 @@
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-jpa</artifactId>
 		</dependency>
 		<dependency>
@@ -150,6 +154,11 @@
 		<resources>
 			<resource>
 				<directory>src/main/resources</directory>
+				<excludes>
+					<exclude>application-local.properties</exclude>
+					<exclude>application-local.yml</exclude>
+					<exclude>application-local.yaml</exclude>
+				</excludes>
 			</resource>
 			<!-- Include only the fresh schema bootstrap script (explicitly excludes migrations/V2*.sql) -->
 			<resource>

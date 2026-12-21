@@ -1,0 +1,31 @@
+# Build outputs
+target/
+*.jar
+*.war
+
+# Local secrets & environment files
+src/main/resources/application-local.properties
+src/main/resources/application-local.yml
+src/main/resources/application-local.yaml
+application-local.properties
+.env
+.env.*
+!.env.example
+
+# Non-bootstrap migration scripts (excluded from fresh-DB container image)
+sql/migrations/
+
+# IDE, Git, OS, logs, and internal reports
+.git/
+.gitignore
+.idea/
+*.iml
+.vscode/
+hs_err_pid*.log
+replay_pid*.log
+*.log
+*.md
+Dockerfile
+.dockerignore
+node_modules/
+dist/
