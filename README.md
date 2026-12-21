@@ -1,1120 +1,558 @@
 <div align="center">
 
-# 💬 NexusChat
+# NexusChat
 
-### A Secure, Scalable, Real-Time Messaging Platform
+**A full-stack real-time messaging platform built with Spring Boot, React, WebSockets (STOMP), and TiDB Cloud / MySQL.**
 
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0.6-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
-[![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
-[![Java](https://img.shields.io/badge/Java-21-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://www.mysql.com/)
-[![WebSocket](https://img.shields.io/badge/WebSocket-STOMP-010101?style=for-the-badge&logo=socketdotio&logoColor=white)](https://stomp.github.io/)
-[![JWT](https://img.shields.io/badge/JWT-Auth-000000?style=for-the-badge&logo=jsonwebtokens&logoColor=white)](https://jwt.io/)
-[![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-2.0.0-brightgreen?style=for-the-badge)]()
+[![Java](https://img.shields.io/badge/Java-21-ED8B00?style=flat-square&logo=openjdk&logoColor=white)](https://openjdk.org/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0.6-6DB33F?style=flat-square&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vite.dev/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![TiDB Cloud](https://img.shields.io/badge/Database-TiDB%20Cloud%20%2F%20MySQL%208-4479A1?style=flat-square&logo=mysql&logoColor=white)](https://www.pingcap.com/tidb-cloud/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
----
-
-**NexusChat** is a production-grade, full-stack real-time messaging platform built with **Spring Boot** and **React**. It delivers instant one-on-one messaging over **WebSockets (STOMP protocol)** with end-to-end **JWT authentication**, **delivery & read receipts**, **typing indicators**, and **online presence tracking** — all backed by a persistent **MySQL** database.
-
-[Features](#-features) · [Architecture](#-architecture) · [Getting Started](#-getting-started) · [API Overview](#-api-overview) · [Roadmap](#-future-roadmap)
+[Live Demo](#live-demo) · [Features](#key-features) · [Architecture](#system-architecture) · [API Overview](#api-and-backend-overview) · [Local Setup](#local-installation-and-setup) · [Deployment](#production-deployment)
 
 </div>
 
 ---
 
-## 📋 Project Overview
-
-NexusChat addresses the need for a **secure, low-latency messaging system** that can be self-hosted and extended. Unlike cloud-dependent chat solutions, NexusChat gives developers full control over their messaging infrastructure while maintaining a modern, production-quality user experience.
-
-**Who is it for?**
-
-- **Developers** looking for a reference implementation of real-time WebSocket messaging with Spring Boot and React
-- **Teams** needing a self-hosted, privacy-first internal communication tool
-- **Students & learners** exploring full-stack architecture patterns — JWT authentication, STOMP protocol, state management, and database design
-
-**What makes it different?**
-
-- 🔐 **Dual-layer JWT authentication** — HTTP REST APIs *and* WebSocket STOMP connections are independently secured
-- 📨 **Three-state message tracking** — Every message transitions through `SENT → DELIVERED → READ` with real-time notifications
-- 🟢 **Live presence system** — In-memory session tracking with instant online/offline broadcasts to conversation partners
-- ⚡ **Optimistic UI updates** — Messages appear instantly in the UI before server confirmation, with automatic delivery acknowledgements
+NexusChat is a secure, one-on-one real-time chat application designed with production security practices, stateless JWT authentication across both REST and WebSocket connections, TOTP two-factor enrollment with one-time recovery codes, cursor-paginated chat history, and cloud-ready deployment on Cloudflare Pages, Render, and TiDB Cloud.
 
 ---
 
-## ✨ Features
+## Live Demo
 
-| Category | Feature | Description |
-|:---------|:--------|:------------|
-| 🔑 **Authentication** | JWT Authentication | Stateless token-based auth with HMAC-SHA signing and configurable expiration |
-| 🔑 **Authentication** | User Registration | Secure account creation with BCrypt password hashing (strength 12) |
-| 🔑 **Authentication** | Auto Token Refresh | Transparent background re-authentication on 401 responses using cached credentials |
-| 🛡️ **Security** | Spring Security | Full security filter chain with CSRF disabled for REST API compatibility |
-| 🛡️ **Security** | WebSocket Auth | JWT-validated STOMP CONNECT interceptor — unauthenticated connections are rejected |
-| 🛡️ **Security** | Protected Routes | Frontend route guards redirect unauthenticated users to the landing page |
-| 💬 **Messaging** | Real-Time STOMP Messaging | Bidirectional message delivery over SockJS + STOMP with automatic reconnect |
-| 💬 **Messaging** | REST Fallback Messaging | HTTP-based message sending when WebSocket is unavailable |
-| 💬 **Messaging** | Message Persistence | All messages stored in MySQL with conversation-level indexing |
-| 📬 **Receipts** | Delivery Receipts | Automatic `DELIVERED` status when recipient is online; bulk delivery on reconnect |
-| 📬 **Receipts** | Read Receipts | Per-conversation `READ` marking with real-time status broadcast to sender |
-| ✍️ **Interaction** | Typing Indicators | Real-time typing status broadcast per conversation |
-| 🟢 **Presence** | Online / Offline Tracking | In-memory ConcurrentHashMap-based session registry with WebSocket event listeners |
-| 🟢 **Presence** | Presence Broadcast | Online/offline events pushed to all conversation partners instantly |
-| 🟢 **Presence** | Last Seen | Server-side last-seen timestamp tracking via `OnlinePresenceEn` entity |
-| 📋 **Conversations** | Conversation Management | Get-or-create conversation pattern with unique constraint enforcement |
-| 📋 **Conversations** | Conversation Summaries | Paginated summaries with last message preview, unread counts, and receiver status |
-| 📋 **Conversations** | Conversation Search | Client-side search/filter across conversation list |
-| 🔔 **Notifications** | Toast Notifications | In-app notification banners for incoming messages and connection state changes |
-| 🔔 **Notifications** | Unread Badges | Per-conversation unread message counters in the sidebar |
-| 🎨 **UI/UX** | Dark Mode | System-level dark theme support via Tailwind CSS |
-| 🎨 **UI/UX** | Responsive Design | Mobile-first responsive layout with collapsible sidebar |
-| 🎨 **UI/UX** | Skeleton Loaders | Content placeholder animations during data fetching |
-| 🎨 **UI/UX** | Avatar Generation | Automatic avatar generation via DiceBear API |
+| Component | URL |
+| :--- | :--- |
+| **Frontend (Cloudflare Pages)** | https://nexuschat-app.pages.dev/ |
+| **Backend API (Render)** | https://nexuschat-backend-1h6n.onrender.com |
+| **Backend Health Check** | https://nexuschat-backend-1h6n.onrender.com/chat-app/v1/actuator/health |
+| **GitHub Repository** | https://github.com/shi-stack-j/nexuschat-app |
+
+> **Note:** The backend runs on Render's Free tier and automatically spins down after 15 minutes of inactivity. The first request or WebSocket connection after sleep may take ~30–60 seconds while the container wakes up. The frontend STOMP client reconnects automatically every 5 seconds.
 
 ---
 
-## 🛠️ Technology Stack
+## Project Overview
+
+NexusChat is structured as a monorepo containing a Spring Boot 4 backend (`chat-bakend/chat-bakend`) and a React 19 + Vite frontend (`chat-frontend`).
+
+Core engineering goals implemented in the codebase:
+
+- **Authenticated real-time messaging** over STOMP/SockJS with a REST fallback endpoint.
+- **Account security without paid OTP services** using Google Authenticator-compatible TOTP (RFC 6238), AES-256-GCM secret encryption at rest, replay protection, and hashed single-use recovery codes.
+- **Consistent backend authorization and IDOR protection** across conversations, messages, reactions, visibility controls, blocking, and WebSocket subscriptions.
+- **Ordered, post-commit notification dispatch** via a bounded per-conversation serial executor (`ConversationSerialExecutor`).
+- **Environment-driven configuration** with no hardcoded fallback credentials and automatic fresh-database bootstrapping prior to Hibernate `ddl-auto=validate`.
+
+---
+
+## Key Features
+
+### Authentication & Account Security
+- **User registration** with User ID validation (4–20 chars, alphanumeric/underscore), normalized email uniqueness, Indian mobile number parsing and E.164 normalization via Google `libphonenumber`, and BCrypt password hashing (cost factor 12).
+- **Mandatory TOTP enrollment** during new registration (QR code + manual setup key); accounts remain `PENDING_TOTP` until verified.
+- **One-time recovery codes** (10+ cryptographically random codes, stored as HMAC-SHA256 hashes, displayed once, consumed atomically, and regenerable after fresh TOTP verification).
+- **Existing-user TOTP enrollment** flow from the Account Security modal.
+- **Password change** (authenticated, requires current password + fresh TOTP code, increments `token_version` to invalidate existing JWTs).
+- **Self-service password reset** without email or SMS OTP (requires User ID or email + fresh TOTP code or unused recovery code, with anti-enumeration responses and rate limiting).
+- **Stateless JWT authentication** for both REST APIs and WebSocket `CONNECT` frames, with `purpose` claim separation (`ACCESS` vs. `TOTP_ENROLLMENT`) and `tv` (token version) revocation support.
+- **Route guards** on the frontend (`INITIALIZING` / `AUTHENTICATED` / `UNAUTHENTICATED` state model) preventing authenticated users from accessing guest-only pages (`/`, `/login`, `/signup`, `/register`, `/forgot-password`) and protecting `/chat`.
+
+### Real-Time Messaging & Conversations
+- **Bidirectional 1-on-1 messaging** over STOMP/SockJS with REST fallback (`POST /messages/send/message`).
+- **Three-state message delivery tracking** (`SENT` → `DELIVERED` → `READ`) with real-time delivery and read receipt notifications.
+- **Online / offline presence** tracking with `last_seen_at` persistence in `online_presence_en`.
+- **Typing indicators** scoped to active conversations.
+- **Message editing and deletion** (`PUT /messages/edit`, delete for everyone within window, delete for me).
+- **Emoji message reactions** (add/update and remove) with real-time sync.
+- **Conversation management** including get-or-create, paginated conversation summaries with unread counts, cursor-based message history pagination, and per-user clear chat.
+- **User blocking and unblocking** enforced on message delivery and conversation interactions.
+- **WebSocket auto-reconnection** (`5s` reconnect delay), duplicate subscription cleanup, optimistic UI rendering, and client-side message deduplication.
+
+### UI & Developer Experience
+- Responsive layout with dark/light theme support, skeleton loaders, user avatars (DiceBear fallback), search/filter in the conversation list, and deduplicated toast notifications (`react-hot-toast`).
+- Centralized backend exception handling (`@RestControllerAdvice`) returning sanitized JSON errors (`timestamp`, `status`, `error`, `message`, `path`) with `DispatcherType.ERROR` permitted in Spring Security.
+
+### Media Uploads (Foundation / In Progress)
+- Cloudinary configuration (`CloudinaryConfig`), `media_en` database table, `MediaRepo`, and `MediaValidator` (Apache Tika MIME validation, 50 MB validator cap) are implemented.
+- **Current limitation:** `MediaSer.uploadFile()` and `CloudinaryMediaStorageSer` are currently scaffolding beans without an exposed REST upload endpoint. `CLOUDINARY_*` environment variables are still required at backend startup.
+
+---
+
+## Technology Stack
 
 ### Backend
-
-| Technology | Version | Purpose |
-|:-----------|:--------|:--------|
-| **Java** | 21 | Language runtime |
-| **Spring Boot** | 4.0.6 | Application framework |
-| **Spring Security** | — | Authentication & authorization |
-| **Spring WebSocket** | — | WebSocket/STOMP message broker |
-| **Spring Data JPA** | — | ORM & repository abstraction |
-| **Spring Validation** | — | Request DTO validation |
-| **MySQL Connector** | — | Database driver |
-| **JJWT** | 0.12.7 | JWT token generation & validation |
-| **Lombok** | — | Boilerplate code reduction |
-| **Maven** | — | Build & dependency management |
+| Technology | Version / Role |
+| :--- | :--- |
+| Java | `21` (Eclipse Temurin in Docker) |
+| Spring Boot | `4.0.6` (`webmvc`, `security`, `data-jpa`, `validation`, `websocket`, `actuator`) |
+| Hibernate ORM | `7.2.12.Final` (`ddl-auto=validate`, `open-in-view=false`) |
+| HikariCP | `7.0.2` connection pool |
+| Database Driver | `mysql-connector-j` `9.7.0` (MySQL 8 / TiDB Cloud TLS) |
+| JWT | `jjwt` `0.12.7` (`jjwt-api`, `jjwt-impl`, `jjwt-jackson`) |
+| Password Hashing | Spring Security `BCryptPasswordEncoder(12)` |
+| TOTP & QR | `dev.samstevens.totp` `1.7.1` (RFC 6238, HMAC-SHA1, 6-digit, 30s) |
+| Phone Validation | `com.googlecode.libphonenumber` `8.13.52` |
+| File / Emoji Validation | Apache Tika `3.3.2`, ICU4J `78.1` |
+| Cloud Storage SDK | `cloudinary-http44` `1.39.0` |
+| Build Tool | Maven (Wrapper `3.9.16`) |
 
 ### Frontend
-
-| Technology | Version | Purpose |
-|:-----------|:--------|:--------|
-| **React** | 19.2.6 | UI component library |
-| **Vite** | 8.0.12 | Build tooling & dev server |
-| **Redux Toolkit** | 2.12.0 | Global state management |
-| **React Router** | 7.17.0 | Client-side routing |
-| **STOMP.js** | 7.3.0 | WebSocket STOMP client |
-| **SockJS Client** | 1.6.1 | WebSocket fallback transport |
-| **Tailwind CSS** | 4.3.0 | Utility-first CSS framework |
-| **React Hot Toast** | 2.6.0 | Toast notification system |
+| Technology | Version / Role |
+| :--- | :--- |
+| React | `19.2.6` |
+| Vite | `8.0.12` (build tool & dev proxy) |
+| Redux Toolkit / React Redux | `2.12.0` / `9.3.0` |
+| React Router | `7.17.0` |
+| Tailwind CSS | `4.3.0` (`@tailwindcss/vite`) |
+| WebSocket Client | `@stomp/stompjs` `7.3.0` + `sockjs-client` `1.6.1` |
+| Notifications | `react-hot-toast` `2.6.0` |
+| Linting / Testing | ESLint `10.3.0`, Node.js built-in test runner (`node --test`) |
 
 ### Infrastructure
-
-| Technology | Purpose |
-|:-----------|:--------|
-| **MySQL 8.0+** | Relational database |
-| **SockJS** | WebSocket fallback (polling) |
-| **BCrypt** | Password hashing (strength 12) |
-| **HMAC-SHA** | JWT token signing |
+| Layer | Service |
+| :--- | :--- |
+| Frontend Hosting | Cloudflare Pages (static SPA with `public/_redirects`) |
+| Backend Hosting | Render (Docker Web Service, Free tier) |
+| Database | TiDB Cloud Starter (MySQL-compatible, TLS `VERIFY_IDENTITY`) |
+| Media Storage | Cloudinary (configured via SDK; upload endpoint in progress) |
 
 ---
 
-## 🏗️ Architecture
-
-NexusChat follows a **layered architecture** with clear separation of concerns between the React frontend, Spring Boot backend, and MySQL persistence layer. Real-time communication runs on a parallel WebSocket channel alongside traditional REST APIs.
-
-### High-Level Architecture
+## System Architecture
 
 ```mermaid
-graph TB
-    subgraph Frontend["🖥️ Frontend (React 19 + Vite)"]
-        UI["Components & Pages"]
-        Redux["Redux Toolkit Store"]
-        CTX["Chat Context"]
-        STOMP_CLIENT["STOMP.js Client"]
-        API_CLIENT["API Client (fetch)"]
-    end
+flowchart LR
+    Browser["Browser (React 19 SPA)"]
+    Pages["Cloudflare Pages (Static Dist + SPA Fallback)"]
+    Render["Render Web Service (Docker · Java 21 · Spring Boot 4.0.6)"]
+    TiDB[("TiDB Cloud Starter (MySQL-compatible · TLSv1.3)")]
+    Cloud["Cloudinary (Configured Media SDK)"]
 
-    subgraph Backend["⚙️ Backend (Spring Boot 4)"]
-        REST["REST Controllers"]
-        WS["WebSocket Controller<br/>(ChatCon)"]
-        SEC["Security Layer<br/>(JWT Filter + Channel Interceptor)"]
-        SVC["Service Layer"]
-        NOTIF["Notification Service"]
-        MAPPER["Mapper Layer"]
-        REPO["Repository Layer"]
-        ONLINE["Online Repo<br/>(ConcurrentHashMap)"]
-    end
-
-    subgraph Database["🗄️ MySQL"]
-        DB[(MySQL Database)]
-    end
-
-    UI --> Redux
-    UI --> CTX
-    CTX --> API_CLIENT
-    CTX --> STOMP_CLIENT
-    API_CLIENT -->|"HTTP REST"| SEC
-    STOMP_CLIENT -->|"WebSocket STOMP"| SEC
-    SEC --> REST
-    SEC --> WS
-    REST --> SVC
-    WS --> SVC
-    SVC --> NOTIF
-    SVC --> MAPPER
-    SVC --> REPO
-    SVC --> ONLINE
-    NOTIF -->|"SimpMessagingTemplate"| STOMP_CLIENT
-    REPO --> DB
-
-    style Frontend fill:#1a1a2e,stroke:#16213e,color:#e0e0e0
-    style Backend fill:#0f3460,stroke:#16213e,color:#e0e0e0
-    style Database fill:#533483,stroke:#16213e,color:#e0e0e0
-```
-
-### WebSocket Message Flow
-
-```mermaid
-sequenceDiagram
-    participant A as User A (Sender)
-    participant S as Spring Boot Server
-    participant B as User B (Receiver)
-
-    Note over A,B: WebSocket Connection (STOMP over SockJS)
-
-    A->>S: STOMP CONNECT (JWT in header)
-    S->>S: JwtChannelInterceptor validates token
-    S-->>A: CONNECTED
-    S->>S: Register session in OnlineRepo
-    S->>S: Mark pending messages as DELIVERED
-    S->>B: Notify USER_ONLINE event
-
-    A->>S: SEND /app/chat {receiver, content}
-    S->>S: Persist MessageEn + MessageDeliveryEn
-    S->>S: Update conversation lastMessageAt
-    
-    alt Receiver Online
-        S->>B: /user/queue/messages {message}
-        S->>A: Notify DELIVERED status
-        B->>S: SEND /app/chat.deliveryAck {messageId}
-        S->>A: /user/queue/notifications {DELIVERED}
-    else Receiver Offline
-        S->>S: Store with status=SENT
-        Note over S: Delivered on next connect
-    end
-
-    B->>S: SEND /app/chat.readAck {conversationId}
-    S->>S: Update status to READ
-    S->>A: /user/queue/notifications {READ}
-
-    A->>S: SEND /app/chat.typingAck {conversationId, isTyping}
-    S->>B: /user/queue/notifications {USER_TYPING}
+    Browser -- "HTTPS (Static Assets & SPA Routes)" --> Pages
+    Browser -- "HTTPS REST (/chat-app/v1/**) + Bearer JWT" --> Render
+    Browser -- "WSS / SockJS + STOMP (/ws-sockjs, /ws)" --> Render
+    Render -- "JDBC + HikariCP (sslMode=VERIFY_IDENTITY)" --> TiDB
+    Render -. "HTTPS (SDK configured; upload API pending)" .-> Cloud
 ```
 
 ---
 
-## 📁 Folder Structure
+## Project Directory Structure
 
-```
+```text
 chat-application/
-├── chat-bakend/                          # Backend module
+├── LICENSE                                  # MIT License
+├── README.md                                # Project documentation
+├── .gitignore                               # Root Git ignore rules
+├── chat-bakend/
 │   └── chat-bakend/
-│       ├── .env.example                  # Copy to gitignored .env for local development
-│       ├── pom.xml                       # Maven build configuration
-│       ├── mvnw / mvnw.cmd              # Maven wrapper scripts
+│       ├── Dockerfile                       # Multi-stage Java 21 production container
+│       ├── .dockerignore                    # Excludes secrets, target/, logs, IDE files
+│       ├── .env.example                     # Backend environment variable template (44 keys)
+│       ├── .gitignore
+│       ├── pom.xml                          # Maven dependencies & packaging config
+│       ├── mvnw / mvnw.cmd                  # Maven wrapper scripts
 │       ├── sql/
-│       │   ├── init-schema.sql          # Fresh MySQL 8.0+ schema bootstrap script
+│       │   ├── init-schema.sql              # Fresh MySQL 8 / TiDB schema bootstrap (11 tables)
 │       │   └── migrations/
-│       │       └── V2__auth_security_upgrade.sql # Non-destructive upgrade for existing DBs
-│       └── src/main/
-│           ├── resources/
-│           │   └── application.properties                # Tracked defaults (env-var placeholders only)
-│           └── java/com/shiv/chat_bakend/
-│           ├── ChatBakendApplication.java       # Spring Boot entry point
-│           ├── configuration/
-│           │   ├── SecurityConfig.java          # Spring Security filter chain
-│           │   ├── WebSocketConfig.java         # STOMP broker & endpoint config
-│           │   └── CorsConfig.java              # Cross-origin configuration
-│           ├── controller/
-│           │   ├── AuthCon.java                 # Registration & login endpoints
-│           │   ├── ChatCon.java                 # WebSocket message handlers
-│           │   ├── ConversationCon.java          # Conversation CRUD endpoints
-│           │   ├── MessageCon.java              # Message retrieval & status endpoints
-│           │   └── UserCon.java                 # User profile endpoints
-│           ├── dto/                             # Data Transfer Objects
-│           │   ├── auth/                        # LogReqDto, LogResDto, RegisterReqDto
-│           │   ├── message/                     # MessageReqDto, MessageResDto, etc.
-│           │   ├── conversation/                # ConversationDto, ConversationSummaryResDto
-│           │   ├── ack/                         # DeliveryAckReqDto, ReadAckReqDto, TypingAckReqDto
-│           │   └── user/                        # UserResDto, OnlinePresenceResDto
-│           ├── model/                           # JPA Entities
-│           │   ├── UserEn.java                  # User entity
-│           │   ├── ConversationEn.java          # Conversation entity
-│           │   ├── MessageEn.java               # Message entity
-│           │   ├── MessageDeliveryEn.java       # Delivery tracking entity
-│           │   ├── OnlinePresenceEn.java        # Last-seen persistence
-│           │   └── OnlineUserSession.java       # In-memory session POJO
-│           ├── repository/                      # Spring Data JPA repositories
-│           │   ├── UserRep.java
-│           │   ├── ConversationRepo.java
-│           │   ├── MessageRepo.java
-│           │   ├── MessageDeliveryRepo.java
-│           │   ├── OnlinePresenceRepo.java
-│           │   └── OnlineRepo.java              # In-memory ConcurrentHashMap store
-│           ├── security/                        # JWT & Auth components
-│           │   ├── JwtService.java              # Token generation & validation
-│           │   ├── JwtFilter.java               # HTTP request JWT filter
-│           │   ├── JwtChannelInterceptor.java   # WebSocket STOMP JWT interceptor
-│           │   ├── CustomUserDetailsService.java
-│           │   └── CustomUserDetails.java
-│           ├── service/                         # Business logic
-│           │   ├── AuthSer.java                 # Login & registration logic
-│           │   ├── ChatSer.java                 # Message routing orchestrator
-│           │   ├── MessageSer.java              # Message persistence
-│           │   ├── MessageDeliverySer.java       # Delivery status management
-│           │   ├── ConversationSer.java         # Conversation lifecycle
-│           │   ├── NotificationServ.java        # Real-time event broadcasting
-│           │   ├── OnlinePresenceSer.java       # Online status management
-│           │   ├── CurrentUserSer.java          # Security context user resolver
-│           │   ├── UserSer.java                 # User profile service
-│           │   └── WebSocketEventListeners.java # Connect/disconnect handlers
-│           ├── mapper/                          # Entity ↔ DTO mappers
-│           ├── enums/                           # MessageStatusEnum, RoleEnum, etc.
-│           └── evenentPayloads/                 # WebSocket event payload POJOs
-│
-├── chat-frontend/                        # Frontend module
-│   ├── package.json                      # NPM dependencies & scripts
-│   ├── vite.config.js                    # Vite build + proxy configuration
-│   ├── index.html                        # HTML entry point
-│   ├── .env.example                      # Copy to gitignored .env for local development
-│   └── src/
-│       ├── main.jsx                      # React DOM render root
-│       ├── App.jsx                       # Provider shell (Redux + Context + Router)
-│       ├── index.css                     # Global styles
-│       ├── app/
-│       │   └── store.js                  # Redux store configuration
-│       ├── features/                     # Redux slices
-│       │   ├── auth/authSlice.js         # Authentication state
-│       │   ├── chat/chatSlice.js         # Conversations, messages, presence, typing
-│       │   ├── ui/uiSlice.js             # Theme, loading states
-│       │   └── websocket/websocketSlice.js  # Connection state tracking
-│       ├── context/
-│       │   ├── ChatContext.jsx           # Chat operations context provider
-│       │   └── ChatContextInstance.js    # Context instance export
-│       ├── services/                     # API & WebSocket clients
-│       │   ├── apiClient.js             # Centralized HTTP client with auto-refresh
-│       │   ├── authService.js           # Registration & login API
-│       │   ├── chatService.js           # STOMP WebSocket client
-│       │   ├── conversationService.js   # Conversation API
-│       │   ├── messageService.js        # Message API
-│       │   └── userService.js           # User profile API
-│       ├── components/                   # Reusable UI components
-│       │   ├── ChatWindow.jsx           # Main chat area container
-│       │   ├── ChatHeader.jsx           # Conversation header with status
-│       │   ├── MessageList.jsx          # Scrollable message feed
-│       │   ├── MessageBubble.jsx        # Individual message component
-│       │   ├── MessageInput.jsx         # Text input with typing detection
-│       │   ├── ConversationList.jsx     # Sidebar conversation listing
-│       │   ├── ConversationItem.jsx     # Individual conversation row
-│       │   ├── OnlineUsersList.jsx      # Online users panel
-│       │   ├── OnlineIndicator.jsx      # Green dot presence indicator
-│       │   ├── SearchBar.jsx            # Conversation search/filter
-│       │   ├── UserAvatar.jsx           # Avatar with online indicator
-│       │   ├── EmptyState.jsx           # No-selection placeholder
-│       │   ├── Loader.jsx               # Full-screen loading spinner
-│       │   └── SkeletonLoader.jsx       # Content placeholder animations
-│       ├── pages/
-│       │   ├── LandingPage.jsx          # Login / Register portal
-│       │   ├── ChatPage.jsx             # Main chat workspace
-│       │   └── NotFoundPage.jsx         # 404 page
-│       ├── layouts/
-│       │   ├── AppLayout.jsx            # Split-pane layout wrapper
-│       │   └── Sidebar.jsx              # Left sidebar container
-│       ├── routes/
-│       │   └── AppRoutes.jsx            # Route definitions + guards
-│       ├── hooks/
-│       │   └── useChat.js               # Chat context consumption hook
-│       └── utils/
-│           └── toastHelper.js           # Styled toast notification utilities
-│
-└── README.md                            # This file
+│       │       └── V2__auth_security_upgrade.sql # Legacy upgrade script (not run on fresh DB)
+│       └── src/
+│           ├── main/
+│           │   ├── resources/
+│           │   │   └── application.properties    # Env-var mapped defaults (no secrets)
+│           │   └── java/com/shiv/chat_bakend/
+│           │       ├── ChatBakendApplication.java
+│           │       ├── configuration/       # Security, CORS, WebSocket, DB init, Cloudinary, Async
+│           │       ├── controller/          # REST & STOMP controllers (11 files)
+│           │       ├── dto/                 # Request/response/error DTOs
+│           │       ├── enums/               # AccountStatus, MediaType, MessageType, WS events
+│           │       ├── evenentPayloads/     # Application event payload classes
+│           │       ├── event/               # Message lifecycle events (sent/delivered/read/edit/delete)
+│           │       ├── exception/           # GlobalExceptionHandler & custom exceptions
+│           │       ├── listeners/           # Block, unblock, reaction event listeners
+│           │       ├── mapper/              # Entity-to-DTO mappers
+│           │       ├── model/               # JPA entities (11 tables) & session model
+│           │       ├── projection/          # JPA query projections
+│           │       ├── repository/          # Spring Data JPA repositories + in-memory OnlineRepo
+│           │       ├── security/            # JwtService, JwtFilter, JwtChannelInterceptor, PasswordPolicyValidator
+│           │       ├── service/             # Auth, account security, TOTP, messaging, presence, executor
+│           │       └── validation/          # MediaValidator (Apache Tika)
+│           └── test/java/com/shiv/chat_bakend/
+│               ├── ChatBakendApplicationTests.java
+│               ├── configuration/           # CORS/JWT filter & DB initializer tests
+│               ├── controller/              # REST fallback message send tests
+│               ├── exception/               # GlobalExceptionHandler tests
+│               ├── security/                # Auth exceptions, IDOR/authz, JWT token-version tests
+│               └── service/                 # Account security, TOTP, phone, executor, pagination, notification tests
+└── chat-frontend/
+    ├── .env.example                         # Frontend Vite env template
+    ├── index.html                           # App metadata & favicon
+    ├── package.json
+    ├── vite.config.js                       # Vite config & /chat-app/v1 dev proxy
+    ├── public/
+    │   ├── _redirects                       # Cloudflare Pages / Netlify SPA rewrite rule
+    │   └── favicon.svg                      # NexusChat brand icon
+    └── src/
+        ├── app/store.js                     # Redux Toolkit store
+        ├── components/                      # Chat UI, auth/TOTP/recovery modals, UI primitives
+        ├── context/                         # ChatContext state & actions
+        ├── features/                        # Redux slices (auth, chat, ui, websocket)
+        ├── hooks/                           # useChat hook
+        ├── layouts/                         # AppLayout, Sidebar
+        ├── pages/                           # LandingPage, ChatPage, NotFoundPage
+        ├── routes/                          # AppRoutes (ProtectedRoute, GuestRoute)
+        ├── services/                        # apiClient, auth, accountSecurity, chat, conversation, message, reaction, user
+        └── utils/                           # apiError, authValidation, jwtUtils, routeGuards, toastHelper (+ unit tests)
 ```
 
 ---
 
-## 🚀 Getting Started
+## Backend Architecture
+
+- **Layered Spring Boot structure:** Controllers handle routing and Bean Validation (`@Valid`), services hold business logic and transactional boundaries, repositories handle JPA queries and projections, and mappers convert entities to DTOs.
+- **Post-commit ordered notifications:** Message lifecycle events (`MessageSentEvent`, `MessageDeliveredEvent`, `MessageReadEvent`, `MessageEditedEvent`, `MessageDeletedEvent`) are dispatched through `ConversationSerialExecutor`, a bounded per-conversation worker queue that preserves message notification order per conversation.
+- **Schema initialization:** `DatabaseSchemaInitializer` runs strictly before Hibernate `entityManagerFactory` (`dependsOn`). If the target database has `0` user tables and `DB_INIT_SCHEMA_ENABLED=true`, it executes `classpath:sql/init-schema.sql`; if tables already exist, it skips safely. Hibernate always runs `ddl-auto=validate`.
+- **Operational hardening:**
+  - `server.forward-headers-strategy=framework` for TLS-terminating proxies.
+  - `server.shutdown=graceful` with configurable `SHUTDOWN_TIMEOUT` (`20s`).
+  - `server.port=${PORT:8080}` for container/PaaS platforms.
+  - Spring Boot Actuator exposes **only** `health` (`show-details=never`, readiness and liveness probes enabled).
+  - Single validated `ALLOWED_ORIGINS` list shared across REST CORS, Spring Security preflight handling, and WebSocket endpoints (no wildcards with credentials).
+
+---
+
+## Frontend Architecture
+
+- **Routing (`AppRoutes.jsx`):**
+  - Guest-only routes (redirect logged-in users to `/chat`): `/`, `/login`, `/signup`, `/register`, `/forgot-password`.
+  - Authenticated route: `/chat`.
+  - Fallback route: `*` (`NotFoundPage`).
+- **Auth state model:** `INITIALIZING` → verifies stored unexpired `ACCESS` JWT via `GET /user/current/user` before rendering redirects → `AUTHENTICATED` or `UNAUTHENTICATED`.
+- **State management:** Redux Toolkit slices (`auth`, `chat`, `ui`, `websocket`) paired with `ChatContext` for active conversation orchestration and message operations.
+- **API & error handling:** `apiClient.js` injects `Authorization: Bearer <token>`, clears auth state on `401`, and passes errors through `apiError.js` to extract meaningful backend validation/conflict messages without exposing SQL or stack traces. Duplicate toasts are suppressed by `toastHelper.js`.
+
+---
+
+## Database Design / Database Information
+
+The schema is defined in [`chat-bakend/chat-bakend/sql/init-schema.sql`](chat-bakend/chat-bakend/sql/init-schema.sql) (`utf8mb4` / `utf8mb4_unicode_ci`, MySQL 8.0+ / TiDB Cloud compatible) and consists of **11 tables**, **11 primary keys**, **18 foreign keys**, and **10 unique constraints**:
+
+| Table | Purpose | Key Constraints / Indexes |
+| :--- | :--- | :--- |
+| `user_en` | User accounts, normalized email & phone, account status, BCrypt password hash, `token_version`, encrypted TOTP secret, `last_used_totp_step` | `uk_user_en_user_id`, `uk_user_en_email`, `uk_user_en_phone_number` |
+| `recovery_codes` | Hashed single-use account recovery codes | `idx_recovery_user_used`, `idx_recovery_user_hash`, FK → `user_en` |
+| `conversation_en` | 1-on-1 conversations | `uk_conversation_user_pair`, `idx_conversation_updated` |
+| `messages` | Message records, edit/delete flags, timestamps | `idx_message_conv_sent_id`, FKs → `conversation_en`, `user_en` |
+| `message_delivery` | Per-recipient delivery/read status (`SENT`, `DELIVERED`, `READ`, `BLOCKED`) | `idx_delivery_user_status`, `idx_delivery_msg_user_status` |
+| `conversation_visibility_en` | Per-user chat clear timestamps | `uk_conversation_user` |
+| `message_visibility_en` | Per-user "delete for me" records | `uk_message_user` |
+| `message_reaction_en` | One emoji reaction per user per message | `uk_message_reaction_user`, `idx_reaction_user` |
+| `online_presence_en` | Persisted `last_seen_at` timestamp per user | `uk_online_presence_user` |
+| `user_blocks` | Directed user block pairs | `uk_blocker_blocked`, `idx_blocked` |
+| `media_en` | Metadata table for future media attachments | `uk_media_en_storage_key` |
+
+- **Production database:** TiDB Cloud Starter (`8.0.11-TiDB-v8.5.3-serverless`) with `sslMode=VERIFY_IDENTITY` and `readOnlyPropagatesToServer=false` (prevents TiDB Error `1235` on Spring `@Transactional(readOnly = true)` methods).
+- **Existing DB upgrades:** `sql/migrations/V2__auth_security_upgrade.sql` is preserved in the repo for upgrading legacy pre-v2 MySQL databases and is excluded from the packaged JAR and Docker image.
+
+---
+
+## Authentication and Security
+
+- **Passwords:** Minimum 4 characters with uppercase, lowercase, digit, and special-character requirements, outer-whitespace rejection, and confirmation matching. Hashed with `BCryptPasswordEncoder(12)`.
+- **JWT:** HS256+ signed with `JWT_SECRET_KEY` (Base64, ≥ 256-bit). Default lifetime is `20m`. Tokens carry `purpose` (`ACCESS` vs. `TOTP_ENROLLMENT`) and `tv` (token version) claims; password changes and resets bump `token_version` to revoke older tokens immediately.
+- **TOTP (RFC 6238):** 6-digit codes, 30-second step, HMAC-SHA1, configurable drift tolerance (`TOTP_ALLOWED_DRIFT_STEPS=1`). Secrets are encrypted at rest with AES-256-GCM (`TOTP_ENCRYPTION_KEY`) and protected against replay attacks via `last_used_totp_step`.
+- **Recovery codes:** Stored only as domain-separated HMAC-SHA256 hashes and consumed atomically on reset.
+- **Phone validation:** Parsed and normalized to E.164 via Google `libphonenumber` (default region `IN`). *Note:* validation verifies numbering-plan plausibility only — email and phone ownership are **not** verified (no email/SMS OTP is sent).
+- **Access control & IDOR protection:** Conversation/message ownership is enforced server-side on REST endpoints (including `TestCon`) and WebSocket `SUBSCRIBE`/`SEND` frames.
+- **Error handling & logging hygiene:** `GlobalExceptionHandler` sanitizes all error responses; `JwtFilter` rejects invalid/malformed tokens cleanly without masking server errors; raw JWTs, passwords, TOTP secrets, and recovery codes are not logged by backend or frontend services.
+- **Rate limiting:** Bounded in-memory sliding-window limiter (`RateLimiterService`) protects registration, TOTP confirmation, and password reset endpoints. *(Single-instance only; use Redis or an API gateway for multi-instance deployments.)*
+
+---
+
+## Real-Time Communication (WebSocket / STOMP)
+
+- **Endpoints:**
+  - `/chat-app/v1/ws-sockjs` (SockJS transport with fallback)
+  - `/chat-app/v1/ws` (native WebSocket)
+- **Authentication:** `JwtChannelInterceptor` validates `Authorization: Bearer <jwt>` on STOMP `CONNECT` and requires an authenticated principal on `SEND` and `SUBSCRIBE`.
+- **Origin validation:** Both endpoints enforce the exact origins defined in `ALLOWED_ORIGINS`.
+- **Allowed client subscriptions (allowlisted):**
+  - `/user/queue/messages`
+  - `/user/queue/notifications`
+  - `/user/queue/notification`
+- **Client → Server destinations (`/app` prefix):**
+  - `/app/chat` — send message
+  - `/app/chat.deliveryAck` — delivery receipt acknowledgment
+  - `/app/chat.readAck` — read receipt acknowledgment
+  - `/app/chat.typingAck` — typing status indicator
+
+---
+
+## API and Backend Overview
+
+All REST endpoints are prefixed with `/chat-app/v1`.
+
+### Authentication & Account Security
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :---: | :--- |
+| `POST` | `/auth/register` | Public | Initialize registration & return pending TOTP enrollment data |
+| `POST` | `/auth/totp/confirm` | Enrollment token | Verify initial TOTP code, activate account, return recovery codes once |
+| `POST` | `/auth/login` | Public | Authenticate with User ID/email & password; returns JWT |
+| `POST` | `/auth/password-reset/initiate` | Public | Start forgot-password flow (anti-enumeration response) |
+| `POST` | `/auth/password-reset/complete` | Public | Reset password using fresh TOTP code or single-use recovery code |
+| `GET` | `/auth/health` | Public | Lightweight plain-text server check |
+| `GET` | `/account/security/status` | JWT | Fetch current user's TOTP/phone security status |
+| `POST` | `/account/security/totp/enroll` | JWT | Start TOTP enrollment for an existing user |
+| `POST` | `/account/security/totp/confirm` | JWT | Confirm existing-user TOTP enrollment & issue recovery codes |
+| `POST` | `/account/security/password/change` | JWT | Change password (requires current password + fresh TOTP code) |
+| `POST` | `/account/security/recovery-codes/regenerate` | JWT | Regenerate recovery codes (requires fresh TOTP code) |
+
+### Users, Conversations, Messages & Reactions
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/user/get/{userId}` | JWT | Fetch user profile by User ID |
+| `GET` | `/user/current/user` | JWT | Fetch authenticated user's profile |
+| `POST` | `/conversation/create` | JWT | Get or create a 1-on-1 conversation |
+| `GET` | `/conversation/get` | JWT | Fetch paginated conversations |
+| `GET` | `/conversation/get/conversationSummary` | JWT | Fetch conversation summaries with last message & unread counts |
+| `POST` | `/clearConversation/{conversationId}/clear` | JWT | Clear conversation history for the current user |
+| `GET` | `/clearConversation/{conversationId}/clear` | JWT | Fetch clear timestamp info |
+| `POST` | `/messages/get/latestMessages` | JWT | Fetch latest messages for a conversation |
+| `POST` | `/messages/get/cursorMessages` | JWT | Fetch older messages via cursor pagination |
+| `POST` | `/messages/send/message` | JWT | Send a message via REST fallback |
+| `POST` | `/messages/mark/read` | JWT | Mark conversation messages as read |
+| `POST` | `/messages/mark/delivered` | JWT | Mark pending messages as delivered |
+| `GET` | `/messages/get/unreadCounts` | JWT | Get total unread count |
+| `PUT` | `/messages/edit` | JWT | Edit a sent message |
+| `DELETE` | `/messages/{messageId}/delete-for-everyone` | JWT | Delete a message for all participants |
+| `DELETE` | `/delete-for-me` | JWT | Hide selected messages for the current user |
+| `POST` | `/reactions/add-update` | JWT | Add or update an emoji reaction |
+| `DELETE` | `/reactions/remove/{messageId}` | JWT | Remove the current user's reaction |
+| `POST` | `/userBlock/{blockedUserId}` | JWT | Block a user |
+| `DELETE` | `/userBlock/{blockedUserId}` | JWT | Unblock a user |
+
+### Health Monitoring (Actuator)
+| Method | Endpoint | Auth | Description |
+| :--- | :--- | :---: | :--- |
+| `GET` | `/actuator/health` | Public | Overall health status (`show-details=never`) |
+| `GET` | `/actuator/health/readiness` | Public | Readiness probe (includes database check) |
+| `GET` | `/actuator/health/liveness` | Public | Liveness probe |
+
+---
+
+## Environment Variables Configuration
+
+Do **not** edit tracked `application.properties`. Local development loads `chat-bakend/chat-bakend/.env` via `spring.config.import=optional:file:.env[.properties]`. Both backend and frontend `.env` files are gitignored, and the backend `.env` is excluded from JARs and Docker images.
+
+### Backend (`chat-bakend/chat-bakend/.env.example`)
+
+| Variable | Required | Default | Purpose |
+| :--- | :---: | :--- | :--- |
+| `DB_URL` | **Yes** | — | JDBC URL (local MySQL or TiDB Cloud with `sslMode=VERIFY_IDENTITY&readOnlyPropagatesToServer=false`) |
+| `DB_USERNAME` | **Yes** | — | Database username |
+| `DB_PASSWORD` | **Yes** | — | Database password |
+| `JWT_SECRET_KEY` | **Yes** | — | Base64-encoded HMAC signing key (≥ 256 bits) |
+| `TOTP_ENCRYPTION_KEY` | **Yes** | — | Base64-encoded 32-byte AES-256-GCM key |
+| `CLOUDINARY_CLOUD_NAME` | **Yes** | — | Cloudinary cloud name (required at startup) |
+| `CLOUDINARY_API_KEY` | **Yes** | — | Cloudinary API key (required at startup) |
+| `CLOUDINARY_API_SECRET` | **Yes** | — | Cloudinary API secret (required at startup) |
+| `ALLOWED_ORIGINS` | Prod | `http://localhost:5173` | Comma-separated explicit origins for CORS & WebSocket (no wildcards) |
+| `PORT` | No | `8080` | Server port (injected automatically by Render) |
+| `SHUTDOWN_TIMEOUT` | No | `20s` | Graceful shutdown timeout |
+| `SPRING_APPLICATION_NAME` | No | `NexusChat` | Application name |
+| `JWT_EXPIRATION_TIME` | No | `20m` | Access JWT lifetime |
+| `JPA_DDL_AUTO` | No | `validate` | Hibernate schema strategy |
+| `JPA_SHOW_SQL` | No | `false` | SQL logging toggle |
+| `DB_INIT_SCHEMA_ENABLED` | No | `true` | One-time empty-DB bootstrap (`false` recommended once prod DB is initialized) |
+| `DB_INIT_SCHEMA_LOCATION` | No | `classpath:sql/init-schema.sql` | Fresh schema script path |
+| `HIBERNATE_JDBC_BATCH_SIZE` | No | `50` | JDBC batch size (`UPDATE`/`DELETE`) |
+| `HIKARI_POOL_NAME` | No | `NexusChatHikariPool` | HikariCP pool name |
+| `HIKARI_MAX_POOL_SIZE` | No | `20` | Max pooled connections (recommend `5` on free cloud DBs) |
+| `HIKARI_MIN_IDLE` | No | `5` | Min idle connections (recommend `1` on free cloud DBs) |
+| `HIKARI_IDLE_TIMEOUT_MS` | No | `300000` | Idle connection timeout (ms) |
+| `HIKARI_CONNECTION_TIMEOUT_MS` | No | `20000` | Borrow timeout (ms) |
+| `HIKARI_MAX_LIFETIME_MS` | No | `1200000` | Max connection lifetime (ms) |
+| `MULTIPART_MAX_FILE_SIZE` | No | `50MB` | Max upload file size (recommend `10MB` on 512 MB RAM) |
+| `MULTIPART_MAX_REQUEST_SIZE` | No | `55MB` | Max multipart request size |
+| `CHAT_EXECUTOR_POOL_SIZE` | No | `16` | Serial executor worker count (recommend `4` on free tier) |
+| `CHAT_EXECUTOR_GLOBAL_QUEUE_CAPACITY` | No | `10000` | Global executor queue capacity |
+| `CHAT_EXECUTOR_MAX_GLOBAL_PENDING` | No | `10000` | Max global pending tasks |
+| `CHAT_EXECUTOR_MAX_PER_CONV` | No | `500` | Max pending tasks per conversation |
+| `CHAT_EXECUTOR_MAX_SCHEDULE_RETRIES` | No | `3` | Drain reschedule retries |
+| `CHAT_EXECUTOR_SCHEDULE_RETRY_DELAY_MS` | No | `25` | Base reschedule delay (ms) |
+| `TOTP_ISSUER` | No | `NexusChat` | Issuer label shown in authenticator apps |
+| `TOTP_ALLOWED_DRIFT_STEPS` | No | `1` | Allowed 30-second clock-drift steps |
+| `TOTP_ENROLLMENT_TTL_MINUTES` | No | `30` | Pending registration enrollment lifetime |
+| `SECURITY_RATE_LIMIT_MAX_ENTRIES` | No | `20000` | Max tracked rate-limit buckets |
+| `RATE_LIMIT_REGISTER_MAX` / `RATE_LIMIT_REGISTER_WINDOW_SECONDS` | No | `10` / `300` | Registration rate limit |
+| `RATE_LIMIT_TOTP_MAX` / `RATE_LIMIT_TOTP_WINDOW_SECONDS` | No | `5` / `300` | TOTP verification rate limit |
+| `RATE_LIMIT_RESET_MAX` / `RATE_LIMIT_RESET_WINDOW_SECONDS` | No | `5` / `600` | Password-reset rate limit |
+| `APP_LOG_LEVEL` | No | `INFO` | Application log level |
+| `HIBERNATE_SQL_LOG_LEVEL` | No | `WARN` | Hibernate SQL log level |
+
+Generate Base64 256-bit keys for `JWT_SECRET_KEY` and `TOTP_ENCRYPTION_KEY` using:
+
+```bash
+openssl rand -base64 32
+```
+
+### Frontend (`chat-frontend/.env.example`)
+
+| Variable | Required | Example | Purpose |
+| :--- | :---: | :--- | :--- |
+| `VITE_API_BASE_URL` | Yes | `/chat-app/v1` (dev) · `https://<backend>/chat-app/v1` (prod) | REST API base URL |
+| `VITE_WS_URL` | Yes | `http://localhost:8080/chat-app/v1/ws-sockjs` (dev) · `https://<backend>/chat-app/v1/ws-sockjs` (prod) | SockJS WebSocket endpoint |
+
+---
+
+## Local Installation and Setup
 
 ### Prerequisites
+- **Java 21** (JDK)
+- **MySQL 8.0+** (or a TiDB Cloud database)
+- **Node.js 18+** and npm
+- **Git**
 
-Ensure the following are installed on your system:
+### 1. Clone the repository
 
-| Prerequisite | Minimum Version | Verify Command |
-|:-------------|:----------------|:---------------|
-| **Java JDK** | 21 | `java -version` |
-| **Maven** | 3.9+ | `mvn -version` |
-| **Node.js** | 18+ | `node -v` |
-| **npm** | 9+ | `npm -v` |
-| **MySQL** | 8.0+ | `mysql --version` |
+```bash
+git clone https://github.com/shi-stack-j/nexuschat-app.git
+cd nexuschat-app
+```
 
----
+### 2. Configure the database
 
-### 🗄️ Database Setup (Fresh Database Initialization)
-
-Because the backend defaults to `spring.jpa.hibernate.ddl-auto=validate` (`JPA_DDL_AUTO=validate`), Hibernate validates tables on startup instead of creating them automatically. Initialize an empty database before starting the backend for the first time:
-
-1. Start your MySQL 8.0+ server.
-
-2. Create an empty database (UTF-8 / `utf8mb4`):
+Create an empty MySQL database (or let `createDatabaseIfNotExist=true` create it on local MySQL):
 
 ```sql
 CREATE DATABASE IF NOT EXISTS chat_app CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-3. Apply the schema bootstrap script from the repository root:
+When starting against an empty database, `DatabaseSchemaInitializer` automatically applies `sql/init-schema.sql` before Hibernate `ddl-auto=validate`. You can also apply it manually beforehand if desired.
 
-```bash
-# macOS / Linux / Git Bash
-mysql -u <db_username> -p chat_app < chat-bakend/chat-bakend/sql/init-schema.sql
-```
-
-```powershell
-# Windows PowerShell
-Get-Content -Raw chat-bakend\chat-bakend\sql\init-schema.sql | mysql -u <db_username> -p chat_app
-```
-
-> [!NOTE]
-> `chat-bakend/chat-bakend/sql/init-schema.sql` uses `CREATE TABLE IF NOT EXISTS`, so it is safe to re-run and will never drop or overwrite existing tables. It is intentionally stored outside `src/main/resources/` so Spring Boot never runs it automatically against production databases.
-
-> [!TIP]
-> Alternatively, for local-only development against an empty database, you may temporarily set `JPA_DDL_AUTO=update` in your gitignored `.env` file (never in tracked `application.properties`). Production and default startup remain `validate`.
-
----
-
-### ⚙️ Backend Setup
-
-Do **not** edit the tracked `src/main/resources/application.properties` file. It intentionally contains environment-variable placeholders with no fallback secrets.
-
-1. **Navigate to the backend directory:**
+### 3. Configure backend environment variables
 
 ```bash
 cd chat-bakend/chat-bakend
+cp .env.example .env          # PowerShell: Copy-Item .env.example .env
 ```
 
-2. **Choose how to supply configuration (Option A for local dev, Option B for env vars / CI / production):**
+Edit `.env` with your local database URL, credentials, Base64 keys (`JWT_SECRET_KEY`, `TOTP_ENCRYPTION_KEY`), and Cloudinary configuration.
 
-   **Option A — Local development via gitignored `.env` (recommended):**
-
-   Copy the template to `chat-bakend/chat-bakend/.env` (already ignored by `.gitignore` and `.dockerignore`, loaded via `spring.config.import=optional:file:.env[.properties]`):
-
-   ```bash
-   # macOS / Linux
-   cp .env.example .env
-
-   # Windows PowerShell
-   Copy-Item .env.example .env
-   ```
-
-   Edit `.env` with your local values (keeping `JPA_DDL_AUTO=validate` as default):
-
-   ```properties
-   DB_URL=jdbc:mysql://localhost:3306/chat_app?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC&rewriteBatchedStatements=true
-   DB_USERNAME=your_db_username
-   DB_PASSWORD=your_db_password
-
-   # Optional for local dev only (defaults to validate)
-   JPA_DDL_AUTO=validate
-
-   # Base64-encoded HMAC-SHA256+ secret key (minimum 256 bits / 32 random bytes)
-   JWT_SECRET_KEY=your_base64_encoded_jwt_secret_key
-
-   # Base64-encoded 32-byte (256-bit) AES-GCM encryption key for TOTP secrets at rest
-   TOTP_ENCRYPTION_KEY=your_base64_32_byte_totp_encryption_key
-
-   # Required by CloudinaryConfig at startup
-   CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
-   CLOUDINARY_API_KEY=your_cloudinary_api_key
-   CLOUDINARY_API_SECRET=your_cloudinary_api_secret
-   ```
-
-   **Option B — Environment variables (required for CI/CD and production):**
-
-   ```bash
-   # Linux / macOS
-   export DB_URL="jdbc:mysql://localhost:3306/chat_app?useSSL=false&serverTimezone=UTC&rewriteBatchedStatements=true"
-   export DB_USERNAME="your_db_username"
-   export DB_PASSWORD="your_db_password"
-   export JWT_SECRET_KEY="your_base64_encoded_jwt_secret_key"
-   export CLOUDINARY_CLOUD_NAME="your_cloudinary_cloud_name"
-   export CLOUDINARY_API_KEY="your_cloudinary_api_key"
-   export CLOUDINARY_API_SECRET="your_cloudinary_api_secret"
-   # Optional overrides (showing actual defaults)
-   export JPA_DDL_AUTO="validate"
-   export JPA_SHOW_SQL="false"
-   ```
-
-   ```powershell
-   # Windows PowerShell
-   $env:DB_URL="jdbc:mysql://localhost:3306/chat_app?useSSL=false&serverTimezone=UTC&rewriteBatchedStatements=true"
-   $env:DB_USERNAME="your_db_username"
-   $env:DB_PASSWORD="your_db_password"
-   $env:JWT_SECRET_KEY="your_base64_encoded_jwt_secret_key"
-   $env:CLOUDINARY_CLOUD_NAME="your_cloudinary_cloud_name"
-   $env:CLOUDINARY_API_KEY="your_cloudinary_api_key"
-   $env:CLOUDINARY_API_SECRET="your_cloudinary_api_secret"
-   ```
-
-> [!IMPORTANT]
-> - Generate a strong random Base64-encoded `JWT_SECRET_KEY` (at least 256 bits / 32 random bytes), e.g., `openssl rand -base64 32`.
-> - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, and `TOTP_ENCRYPTION_KEY` are **required at startup**.
-> - `.env` lives in `chat-bakend/chat-bakend/` (outside `src/main/resources/`) and is ignored by `.gitignore` and `.dockerignore`, so it is never committed or bundled into release JARs or Docker images. Always run the backend from `chat-bakend/chat-bakend/` so `file:.env[.properties]` resolves automatically.
-
-3. **Start the backend:**
+### 4. Configure frontend environment variables
 
 ```bash
-# macOS / Linux (Maven Wrapper)
-./mvnw spring-boot:run
-
-# Windows (Maven Wrapper)
-.\mvnw.cmd spring-boot:run
-
-# Or using Maven directly
-mvn spring-boot:run
+cd ../../chat-frontend
+cp .env.example .env          # PowerShell: Copy-Item .env.example .env
 ```
-
-The backend will start on **`http://localhost:8080`** with context path **`/chat-app/v1`**.
 
 ---
 
-### 🎨 Frontend Setup
+## Running Backend
 
-1. **Navigate to the frontend directory:**
-
-```bash
-cd chat-frontend
-```
-
-2. **Install dependencies:**
-
-```bash
-npm install
-```
-
-3. **Create `.env` from `.env.example`:**
+Run from `chat-bakend/chat-bakend/` so `spring.config.import=optional:file:.env[.properties]` resolves `.env`:
 
 ```bash
 # macOS / Linux
-cp .env.example .env
+./mvnw spring-boot:run
 
 # Windows PowerShell
-Copy-Item .env.example .env
+.\mvnw.cmd spring-boot:run
 ```
 
-Default values in `.env.example` (non-secret local URLs):
+Backend runs at `http://localhost:8080/chat-app/v1`. Health check: `http://localhost:8080/chat-app/v1/actuator/health`.
 
-```env
-VITE_API_BASE_URL=/chat-app/v1
-VITE_WS_URL=http://localhost:8080/chat-app/v1/ws-sockjs
-```
-
-4. **Start the development server:**
+Run tests and package:
 
 ```bash
+./mvnw clean test        # Run all unit & integration tests (69 tests)
+./mvnw clean package     # Build production JAR in target/ (excludes .env & local overrides)
+```
+
+---
+
+## Running Frontend
+
+From `chat-frontend/`:
+
+```bash
+npm install
 npm run dev
 ```
 
-The frontend will start on **`http://localhost:5173`** with API proxy configured to the backend.
+Frontend runs at `http://localhost:5173`. Vite proxies `/chat-app/v1` requests to `http://localhost:8080` in development.
 
----
-
-## ⚙️ Environment Variables
-
-### Backend (resolved by `src/main/resources/application.properties`)
-
-All sensitive settings are **required** via environment variables or gitignored `chat-bakend/chat-bakend/.env` (there are no hardcoded fallback credentials).
-
-| Environment Variable | Property Mapped | Description | Default |
-|:---------------------|:----------------|:------------|:--------|
-| `DB_URL` | `spring.datasource.url` | MySQL JDBC connection URL | **Required** |
-| `DB_USERNAME` | `spring.datasource.username` | MySQL username | **Required** |
-| `DB_PASSWORD` | `spring.datasource.password` | MySQL password | **Required** |
-| `JWT_SECRET_KEY` | `jwt.secret-key` | Base64-encoded HMAC signing key (≥ 256 bits) | **Required** |
-| `JWT_EXPIRATION_TIME` | `jwt.expiration-time` | JWT token lifetime (supports `m`, `h`, `d`) | `20m` |
-| `TOTP_ENCRYPTION_KEY` | `totp.encryption-key` | Base64-encoded 32-byte (256-bit) AES-GCM key for TOTP secrets at rest (`openssl rand -base64 32`) | **Required** |
-| `TOTP_ISSUER` | `totp.issuer` | Issuer label shown in Google Authenticator | `NexusChat` |
-| `TOTP_ALLOWED_DRIFT_STEPS` | `totp.allowed-drift-steps` | Allowed 30-second clock-drift steps (`0`–`3`) | `1` |
-| `TOTP_ENROLLMENT_TTL_MINUTES` | `totp.enrollment-ttl-minutes` | Pending TOTP enrollment session TTL (minutes) | `30` |
-| `RATE_LIMIT_REGISTER_MAX` | `security.rate-limit.register.max-attempts` | Max registration attempts per window (per IP) | `10` |
-| `RATE_LIMIT_REGISTER_WINDOW_SECONDS` | `security.rate-limit.register.window-seconds` | Registration rate-limit window (seconds) | `300` |
-| `RATE_LIMIT_TOTP_MAX` | `security.rate-limit.totp.max-attempts` | Max TOTP verification attempts per window | `5` |
-| `RATE_LIMIT_TOTP_WINDOW_SECONDS` | `security.rate-limit.totp.window-seconds` | TOTP rate-limit window (seconds) | `300` |
-| `RATE_LIMIT_RESET_MAX` | `security.rate-limit.reset.max-attempts` | Max password-reset attempts per window | `5` |
-| `RATE_LIMIT_RESET_WINDOW_SECONDS` | `security.rate-limit.reset.window-seconds` | Password-reset rate-limit window (seconds) | `600` |
-| `CLOUDINARY_CLOUD_NAME` | `cloudinary.cloud-name` | Cloudinary cloud name | **Required** |
-| `CLOUDINARY_API_KEY` | `cloudinary.api-key` | Cloudinary API key | **Required** |
-| `CLOUDINARY_API_SECRET` | `cloudinary.api-secret` | Cloudinary API secret | **Required** |
-| `JPA_DDL_AUTO` | `spring.jpa.hibernate.ddl-auto` | Hibernate schema strategy | `validate` |
-| `JPA_SHOW_SQL` | `spring.jpa.show-sql` | Log SQL queries to console | `false` |
-| `HIBERNATE_JDBC_BATCH_SIZE` | `spring.jpa.properties.hibernate.jdbc.batch_size` | Hibernate JDBC batch size (`UPDATE`/`DELETE`) | `50` |
-| `HIKARI_POOL_NAME` | `spring.datasource.hikari.pool-name` | HikariCP pool name | `NexusChatHikariPool` |
-| `HIKARI_MAX_POOL_SIZE` | `spring.datasource.hikari.maximum-pool-size` | Max DB connections per instance | `20` |
-| `HIKARI_MIN_IDLE` | `spring.datasource.hikari.minimum-idle` | Minimum idle DB connections | `5` |
-| `HIKARI_IDLE_TIMEOUT_MS` | `spring.datasource.hikari.idle-timeout` | Idle connection timeout (ms) | `300000` |
-| `HIKARI_CONNECTION_TIMEOUT_MS` | `spring.datasource.hikari.connection-timeout` | Connection borrow timeout (ms) | `20000` |
-| `HIKARI_MAX_LIFETIME_MS` | `spring.datasource.hikari.max-lifetime` | Max connection lifetime (ms) | `1200000` |
-| `CHAT_EXECUTOR_POOL_SIZE` | `chat.executor.thread-pool-size` | Serial notification worker pool size | `16` |
-| `CHAT_EXECUTOR_GLOBAL_QUEUE_CAPACITY` | `chat.executor.global-queue-capacity` | Worker pool queue capacity | `10000` |
-| `CHAT_EXECUTOR_MAX_GLOBAL_PENDING` | `chat.executor.max-global-pending-tasks` | Max global queued notification tasks | `10000` |
-| `CHAT_EXECUTOR_MAX_PER_CONV` | `chat.executor.max-pending-per-conversation` | Max queued tasks per conversation | `500` |
-| `CHAT_EXECUTOR_MAX_SCHEDULE_RETRIES` | `chat.executor.max-schedule-retries` | Max drain reschedule retries | `3` |
-| `CHAT_EXECUTOR_SCHEDULE_RETRY_DELAY_MS` | `chat.executor.schedule-retry-delay-ms` | Base retry backoff delay (ms) | `25` |
-| `APP_LOG_LEVEL` | `logging.level.com.shiv.chat_bakend` | Application package log level | `INFO` |
-| `HIBERNATE_SQL_LOG_LEVEL` | `logging.level.org.hibernate.SQL` | Hibernate SQL logger level | `WARN` |
-
-*(Fixed non-secret default: `server.servlet.context-path=/chat-app/v1`, `spring.jpa.open-in-view=false`.)*
-
-### Frontend (`.env`, copied from `.env.example`)
-
-| Variable | Description | Default |
-|:---------|:------------|:--------|
-| `VITE_API_BASE_URL` | REST API base path (proxied via Vite in dev) | `/chat-app/v1` |
-| `VITE_WS_URL` | WebSocket SockJS endpoint URL | `http://localhost:8080/chat-app/v1/ws-sockjs` |
-
----
-
-## 🏃 Running the Application
-
-### Quick Start (All Services)
-
-**Terminal 1 — MySQL:**
-```bash
-# Ensure MySQL is running
-mysql.server start    # macOS
-sudo systemctl start mysql  # Linux
-net start mysql       # Windows
-```
-
-**Terminal 2 — Backend:**
-```bash
-cd chat-bakend/chat-bakend
-# Ensure .env exists (copied from .env.example) OR required env vars are exported
-./mvnw spring-boot:run    # Windows: .\mvnw.cmd spring-boot:run
-```
-
-**Terminal 3 — Frontend:**
-```bash
-cd chat-frontend
-# Ensure .env exists (copied from .env.example)
-npm run dev
-```
-
-**Open your browser:** Navigate to `http://localhost:5173`
-
-### Production Build
+Available scripts:
 
 ```bash
-# Backend (.env is never packaged into the JAR or Docker image)
-cd chat-bakend/chat-bakend
-./mvnw clean package -DskipTests
-# Supply DB_*, JWT_SECRET_KEY, TOTP_ENCRYPTION_KEY, and CLOUDINARY_* via environment variables
-java -jar target/chat-bakend-0.0.1-SNAPSHOT.jar
-
-# Frontend
-cd chat-frontend
-npm run build
-npm run preview
+npm test          # Run unit tests (node --test src/utils/*.test.js)
+npm run lint      # Run ESLint
+npm run build     # Build production assets into dist/ (copies public/_redirects & favicon.svg)
+npm run preview   # Preview production build locally
 ```
 
 ---
 
-## 🔐 Authentication & Account Security
+## Production Deployment
 
-NexusChat uses a **zero-cost authentication stack** (no email OTP, SMS OTP, or paid verification APIs) built on JWTs, Google Authenticator-compatible TOTP (RFC 6238), and single-use recovery codes.
+NexusChat is deployed using a zero-cost, separated architecture:
 
-### Registration & Google Authenticator Enrollment Flow
-1. User submits **Full Name**, **User ID** (`4–20` chars, letters/numbers/`_`), **Email** (trimmed & lowercased, case-insensitively unique), **Mobile Number** (India `+91`, validated & E.164-normalized via Google `libphonenumber`), **Password** (`4–72` chars with upper, lower, digit, special char, no leading/trailing spaces), and **Confirm Password**.
-2. Backend stores the account in **`PENDING_TOTP`** status (`isActive=false`, `totpEnabled=false`, `phoneVerified=false`), encrypts a unique CSPRNG Base32 TOTP secret using **AES-256-GCM** (`TOTP_ENCRYPTION_KEY`), and returns a single-purpose enrollment token plus a QR code (`otpauth://totp/NexusChat:...`) and manual setup key.
-3. User scans the QR code in Google Authenticator and submits the 6-digit code to `POST /auth/totp/confirm`.
-4. Only after atomic, replay-protected TOTP verification succeeds does the account become `ACTIVE` and return **10 single-use recovery codes** (displayed **once**; only domain-separated HMAC-SHA256 hashes are stored).
+| Service | Configuration |
+| :--- | :--- |
+| **Frontend (Cloudflare Pages)** | Root directory: `chat-frontend` · Build command: `npm run build` · Output directory: `dist` · Build-time env vars: `VITE_API_BASE_URL`, `VITE_WS_URL` (`public/_redirects` handles SPA fallback `/* /index.html 200`). |
+| **Backend (Render Web Service)** | Runtime: Docker · Root Directory: `chat-bakend/chat-bakend` · Dockerfile Path: `./Dockerfile` · Health Check Path: `/chat-app/v1/actuator/health/readiness` · Non-root `nexuschat` user · Dynamic `$PORT`. |
+| **Database (TiDB Cloud Starter)** | Database `nexuschat` initialized from `sql/init-schema.sql` · JDBC URL includes `sslMode=VERIFY_IDENTITY&serverTimezone=UTC&rewriteBatchedStatements=true&readOnlyPropagatesToServer=false`. |
+| **Media (Cloudinary)** | Credentials supplied via `CLOUDINARY_*` environment variables on Render. |
 
-### Password Policy
-* `4–72` characters (BCrypt max input safe limit).
-* At least one uppercase letter, one lowercase letter, one digit, and one special character.
-* No leading or trailing whitespace.
-* Password confirmation must match; password change/reset rejects reusing the current password.
-* Password change and reset increment `token_version` atomically, invalidating all previously issued JWTs.
+Recommended memory-safe Render Free overrides (512 MB RAM / 0.1 vCPU):
 
-### Password Change & Forgot Password (No Email/SMS)
-* **Password Change** (`POST /account/security/password/change`, authenticated via JWT): requires current password, fresh 6-digit Google Authenticator code, new password, and confirmation.
-* **Forgot Password** (`POST /auth/password-reset/initiate` + `POST /auth/password-reset/complete`): anti-enumeration uniform initiation response; requires either a fresh 6-digit TOTP code OR a single-use recovery code along with the new password and confirmation.
-* **Recovery Codes** (`POST /account/security/recovery-codes/regenerate`): generates 10 new single-use codes after fresh TOTP verification and invalidates all previous codes.
-
-### Existing Users & Database Upgrade
-* For existing databases, run the **non-destructive migration**:
-  ```bash
-  mysql -u <db_username> -p chat_app < chat-bakend/chat-bakend/sql/migrations/V2__auth_security_upgrade.sql
-  ```
-* Existing users default to `account_status='ACTIVE'`, `totp_enabled=0`, `phone_verified=0`, and `token_version=0` — they are **not** locked out of normal login or chat access.
-* Existing users can enroll Google Authenticator anytime from **Sidebar menu → Account Security**.
-
-### Security & Verification Limitations
-* **Email and phone ownership are NOT verified yet** — `libphonenumber` validates Indian numbering plans and plausibility only; it cannot verify reachability or ownership (`phoneVerified` always defaults to `false`).
-* **Rate limiting is in-memory** — protects a single application instance only. Multi-instance horizontal deployments require a shared store (e.g., Redis) or API gateway rate limiting.
-* **TOTP Encryption Key** — generate with `openssl rand -base64 32` (exact 32-byte key). The application fails securely at startup if `TOTP_ENCRYPTION_KEY` is missing or invalid.
-
----
-
-## 🔐 Authentication Flow (JWT Architecture)
-
-NexusChat implements a **dual-layer stateless authentication system** that secures both REST API endpoints and WebSocket STOMP connections independently.
-
-```mermaid
-sequenceDiagram
-    participant C as Client (React)
-    participant S as Spring Boot
-    participant DB as MySQL
-
-    Note over C,DB: 1. Registration
-    C->>S: POST /auth/register {userId, password, nickName}
-    S->>S: BCrypt hash password (strength 12)
-    S->>DB: Save UserEn entity
-    S-->>C: 201 Created
-
-    Note over C,DB: 2. Login
-    C->>S: POST /auth/login {userId, password}
-    S->>S: AuthenticationManager.authenticate()
-    S->>S: JwtService.generateToken() — HMAC-SHA signed
-    S-->>C: 200 OK {jwtToken}
-    C->>C: Store token in localStorage
-
-    Note over C,DB: 3. Authenticated REST Request
-    C->>S: GET /user/current/user [Authorization: Bearer <token>]
-    S->>S: JwtFilter extracts & validates token
-    S->>S: Set SecurityContextHolder
-    S-->>C: 200 OK {user profile}
-
-    Note over C,DB: 4. WebSocket Authentication
-    C->>S: STOMP CONNECT [Authorization: Bearer <token>]
-    S->>S: JwtChannelInterceptor validates token
-    S->>S: Set UsernamePasswordAuthenticationToken on accessor
-    S-->>C: STOMP CONNECTED
-
-    Note over C,DB: 5. Auto Token Refresh
-    C->>S: Any request returns 401
-    C->>C: Retrieve cached credentials from sessionStorage
-    C->>S: POST /auth/login (background re-auth)
-    S-->>C: New JWT token
-    C->>C: Update localStorage + Redux store
-    C->>S: Retry original request with new token
-```
-
-### Security Configuration Summary
-
-| Aspect | Implementation |
-|:-------|:---------------|
-| **Password Hashing** | BCrypt with strength factor 12 |
-| **Token Algorithm** | HMAC-SHA (via jjwt library) |
-| **Token Expiry** | Configurable (default: 20 minutes) |
-| **Session Policy** | `STATELESS` — no server-side sessions |
-| **CSRF** | Disabled (stateless REST API) |
-| **Public Endpoints** | `/auth/**`, `/ws/**`, `/ws-sockjs/**` |
-| **Protected Endpoints** | All other endpoints require valid JWT |
-| **WebSocket Security** | `JwtChannelInterceptor` on STOMP CONNECT frames |
-| **Duplicate Login Prevention** | Server rejects login if user already has active WebSocket session |
-
----
-
-## 🔌 WebSocket Flow
-
-### Connection Lifecycle
-
-1. **CONNECT** — Client sends STOMP CONNECT with JWT in `Authorization` header
-2. **VALIDATE** — `JwtChannelInterceptor` validates token and sets authentication principal
-3. **SESSION REGISTER** — `WebSocketEventListeners` registers session in `OnlineRepo` (ConcurrentHashMap)
-4. **BULK DELIVER** — All pending `SENT` messages are marked `DELIVERED` for the connecting user
-5. **PRESENCE BROADCAST** — `USER_ONLINE` event sent to all conversation partners
-6. **SUBSCRIBE** — Client subscribes to `/user/queue/messages` and `/user/queue/notifications`
-
-### STOMP Destinations
-
-| Direction | Destination | Purpose |
-|:----------|:------------|:--------|
-| **Client → Server** | `/app/chat` | Send a new message |
-| **Client → Server** | `/app/chat.deliveryAck` | Acknowledge message delivery |
-| **Client → Server** | `/app/chat.readAck` | Acknowledge messages read |
-| **Client → Server** | `/app/chat.typingAck` | Send typing indicator status |
-| **Server → Client** | `/user/queue/messages` | Receive incoming messages |
-| **Server → Client** | `/user/queue/notifications` | Receive events (presence, typing, delivery/read status) |
-
-### WebSocket Event Types
-
-| Event | Payload | Trigger |
-|:------|:--------|:--------|
-| `USER_ONLINE` | `{userId, online: true}` | User connects via WebSocket |
-| `USER_OFFLINE` | `{userId, online: false}` | User disconnects |
-| `USER_MESSAGE` | `{messageId, conversationId, status}` | Delivery or read status update |
-| `USER_TYPING` | `{conversationId, senderId, typing}` | User starts/stops typing |
-
----
-
-## 🗃️ Database Design
-
-### Entity Relationship Diagram
-
-```mermaid
-erDiagram
-    USER_EN {
-        bigint id PK
-        varchar userId UK "Unique login ID"
-        varchar nickName "Display name"
-        varchar password "BCrypt hashed"
-        varchar avatarUrl "Profile image URL"
-        boolean isActive "Account active flag"
-        boolean deleted "Soft delete flag"
-        datetime createdAt "Auto-generated"
-        datetime updatedAt "Auto-updated"
-        datetime deactivatedOn
-        datetime deletedOn
-        varchar role "USER_ROLE"
-    }
-
-    CONVERSATION_EN {
-        bigint id PK
-        bigint user_one_id FK
-        bigint user_two_id FK
-        boolean active "Default true"
-        datetime lastMessageAt "Latest message timestamp"
-        datetime createdAt
-        datetime updatedAt
-    }
-
-    MESSAGE_EN {
-        bigint id PK
-        bigint conversation_id FK
-        bigint sender_id FK
-        bigint receiver_id FK
-        text content "Message body"
-        datetime sentAt "Auto-generated"
-        datetime createdAt
-    }
-
-    MESSAGE_DELIVERY_EN {
-        bigint id PK
-        bigint message_id FK
-        bigint user_id FK "Recipient"
-        varchar status "SENT | DELIVERED | READ"
-        datetime deliveredAt
-        datetime readAt
-    }
-
-    ONLINE_PRESENCE_EN {
-        bigint id PK
-        bigint user_id FK UK "One-to-One"
-        datetime lastSeenAt
-    }
-
-    USER_EN ||--o{ CONVERSATION_EN : "participates in"
-    USER_EN ||--o{ MESSAGE_EN : "sends"
-    USER_EN ||--o{ MESSAGE_EN : "receives"
-    USER_EN ||--o| ONLINE_PRESENCE_EN : "has presence"
-    CONVERSATION_EN ||--o{ MESSAGE_EN : "contains"
-    MESSAGE_EN ||--|| MESSAGE_DELIVERY_EN : "has delivery"
-    USER_EN ||--o{ MESSAGE_DELIVERY_EN : "delivery recipient"
-```
-
-### Database Indexes
-
-| Table | Index Name | Columns | Purpose |
-|:------|:-----------|:--------|:--------|
-| `conversation_en` | `idx_conversation_users` | `user_one_id, user_two_id` | Fast conversation lookup |
-| `messages` | `idx_message_conversation` | `conversation_id` | Efficient message fetching |
-| `messages` | `idx_message_created` | `created_at` | Chronological ordering |
-| `message_delivery` | `idx_delivery_message` | `message_id` | Delivery status lookup |
-| `message_delivery` | `idx_delivery_user` | `user_id` | Per-user delivery queries |
-
-### Message Status Lifecycle
-
-```mermaid
-stateDiagram-v2
-    [*] --> SENT : Message created
-    SENT --> DELIVERED : Receiver connects OR is online
-    DELIVERED --> READ : Receiver opens conversation
-    
-    note right of SENT
-        Stored when receiver is offline.
-        Bulk-transitioned on next connect.
-    end note
-    
-    note right of DELIVERED
-        Set automatically when receiver
-        is online at send time, or on
-        WebSocket connect event.
-    end note
-    
-    note right of READ
-        Set when receiver explicitly
-        opens the conversation view.
-    end note
+```properties
+DB_INIT_SCHEMA_ENABLED=false
+HIKARI_MAX_POOL_SIZE=5
+HIKARI_MIN_IDLE=1
+CHAT_EXECUTOR_POOL_SIZE=4
+MULTIPART_MAX_FILE_SIZE=10MB
+MULTIPART_MAX_REQUEST_SIZE=12MB
+JAVA_TOOL_OPTIONS=-XX:+UseContainerSupport -XX:MaxRAMPercentage=45.0 -XX:MaxMetaspaceSize=112m -XX:ReservedCodeCacheSize=64m -Xss512k -XX:+ExitOnOutOfMemoryError
 ```
 
 ---
 
-## 🛡️ Security
+## Important Deployment Notes
 
-### Defense Layers
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                     CORS Configuration                       │
-│  Allowed: http://localhost:5173 | Methods: GET, POST         │
-├─────────────────────────────────────────────────────────────┤
-│                   Spring Security Filter Chain                │
-│  CSRF: Disabled | Session: STATELESS | Form Login: Disabled  │
-├─────────────────────────────────────────────────────────────┤
-│                      JwtFilter (REST)                         │
-│  Extracts Bearer token → Validates → Sets SecurityContext    │
-├─────────────────────────────────────────────────────────────┤
-│              JwtChannelInterceptor (WebSocket)                │
-│  Intercepts STOMP CONNECT → Validates JWT → Sets Principal   │
-├─────────────────────────────────────────────────────────────┤
-│               CustomUserDetailsService                        │
-│  Loads user from DB → Checks active/deleted → Returns details│
-├─────────────────────────────────────────────────────────────┤
-│                BCrypt Password Encoder                         │
-│  Hashing Strength: 12 rounds                                  │
-└─────────────────────────────────────────────────────────────┘
-```
-
-### Key Security Features
-
-- **Stateless JWT** — No server-side session storage; all auth state travels with the token
-- **Dual Auth Layer** — REST APIs and WebSocket connections have independent JWT validation pipelines
-- **Duplicate Login Prevention** — Server rejects login if the user already has an active WebSocket session (`OnlineRepo.isOnline()`)
-- **Soft Delete** — Users are never hard-deleted; `deleted` flag prevents authentication while preserving message history
-- **Account Deactivation** — `isActive` flag blocks authentication without deleting the account
+- **Render Free cold starts:** Services sleep after 15 minutes of inactivity; expect ~30–60 seconds on the first request after idle.
+- **Single-instance in-memory components:** The STOMP `SimpleBroker`, online presence map (`OnlineRepo`), rate limiter (`RateLimiterService`), and `ConversationSerialExecutor` are JVM-local. Scaling beyond 1 instance requires Redis / an external STOMP broker (e.g., RabbitMQ) and sticky sessions.
+- **Local `.env` vs. production:** Never commit `.env`. On Render, configure all required variables directly in the service Environment tab (including `ALLOWED_ORIGINS=https://nexuschat-app.pages.dev` without a trailing slash).
+- **Email & phone ownership:** Format and numbering-plan validation are enforced, but email and phone ownership are not verified (no email/SMS OTP).
+- **SMTP ports:** No SMTP functionality is used, so Render Free's outbound block on ports `25`, `465`, and `587` does not affect NexusChat.
+- **Schema migrations:** `DatabaseSchemaInitializer` only bootstraps empty databases. Future schema changes should be applied via versioned migrations (e.g., Flyway/Liquibase) or reviewed SQL scripts.
 
 ---
 
-## 📡 API Overview
+## Future Improvements
 
-### Authentication APIs
-
-| Method | Endpoint | Auth | Description |
-|:-------|:---------|:-----|:------------|
-| `POST` | `/auth/register` | ❌ | Register a new user account |
-| `POST` | `/auth/login` | ❌ | Authenticate and receive JWT token |
-| `GET` | `/auth/health` | ❌ | Server health check |
-
-### User APIs
-
-| Method | Endpoint | Auth | Description |
-|:-------|:---------|:-----|:------------|
-| `GET` | `/user/get/{userId}` | ✅ | Fetch user profile by ID |
-| `GET` | `/user/current/user` | ✅ | Fetch current authenticated user |
-
-### Conversation APIs
-
-| Method | Endpoint | Auth | Description |
-|:-------|:---------|:-----|:------------|
-| `POST` | `/conversation/create` | ✅ | Get or create a 1-on-1 conversation |
-| `GET` | `/conversation/get` | ✅ | Fetch user conversations (paginated) |
-| `GET` | `/conversation/get/conversationSummary` | ✅ | Fetch conversation summaries with last message & unread counts |
-
-### Message APIs
-
-| Method | Endpoint | Auth | Description |
-|:-------|:---------|:-----|:------------|
-| `POST` | `/messages/get/latestMessages` | ✅ | Fetch latest messages for a conversation (paginated) |
-| `POST` | `/messages/send/message/` | ✅ | Send a message via REST (fallback) |
-| `POST` | `/messages/mark/read` | ✅ | Mark conversation messages as read |
-| `POST` | `/messages/mark/delivered` | ✅ | Mark all pending messages as delivered |
-| `GET` | `/messages/get/unreadCounts` | ✅ | Get total unread message count |
-
-### WebSocket Endpoints
-
-| Endpoint | Transport | Description |
-|:---------|:----------|:------------|
-| `/ws-sockjs` | SockJS | Primary WebSocket endpoint with SockJS fallback |
-| `/ws` | Native WS | Raw WebSocket endpoint |
-
-> [!NOTE]
-> All REST endpoints are prefixed with the context path `/chat-app/v1`. For example, the full login URL is `http://localhost:8080/chat-app/v1/auth/login`.
+- Complete the media upload REST controller and Cloudinary storage service (`MediaSer` / `CloudinaryMediaStorageSer`).
+- Add `HttpOnly` refresh-token cookie flow to support seamless token renewal beyond the 20-minute access JWT lifetime.
+- Replace in-memory STOMP `SimpleBroker`, presence tracking, and rate limiting with Redis / RabbitMQ for horizontal scaling.
+- Introduce Flyway or Liquibase for automated post-launch database migrations.
+- Add group chat and end-to-end encryption.
 
 ---
 
-## ✅ Current Features
+## Contributing
 
-- [x] JWT-based stateless authentication
-- [x] Secure user registration with BCrypt password hashing
-- [x] Automatic JWT token refresh on expiry
-- [x] Spring Security filter chain with protected endpoints
-- [x] WebSocket STOMP authentication via JWT Channel Interceptor
-- [x] Duplicate login prevention
-- [x] Real-time bidirectional messaging over STOMP/SockJS
-- [x] REST API fallback for message sending
-- [x] Three-state message delivery tracking (SENT → DELIVERED → READ)
-- [x] Real-time delivery receipt notifications
-- [x] Real-time read receipt notifications
-- [x] Live typing indicators per conversation
-- [x] Online / Offline presence tracking & broadcasting
-- [x] Last seen timestamp persistence
-- [x] Automatic bulk message delivery on user reconnect
-- [x] Conversation get-or-create management
-- [x] Paginated conversation summaries with unread counts
-- [x] Paginated message history retrieval
-- [x] Conversation search & filtering (client-side)
-- [x] Unread message badge counters
-- [x] In-app toast notifications for messages & connection status
-- [x] Dark mode theme support
-- [x] Responsive layout with collapsible sidebar
-- [x] Skeleton loading placeholders
-- [x] Auto-generated user avatars (DiceBear)
-- [x] Optimistic UI message rendering
-- [x] WebSocket auto-reconnect (5-second interval)
-- [x] Database indexing for performance-critical queries
-- [x] CORS configuration for cross-origin development
-- [x] Protected frontend routes with authentication guards
+1. Fork the repository and create a feature branch (`git checkout -b feature/your-feature`).
+2. Keep changes focused and ensure tests/lint pass:
+   - Backend: `cd chat-bakend/chat-bakend && ./mvnw test`
+   - Frontend: `cd chat-frontend && npm test && npm run lint && npm run build`
+3. Open a pull request describing your changes clearly.
 
 ---
 
-## 🗺️ Future Roadmap
-
-| Priority | Feature | Description |
-|:---------|:--------|:------------|
-| 🔴 High | **Group Chat** | Multi-participant conversations with admin controls |
-| 🔴 High | **Media Sharing** | Image, video, and file attachments in messages |
-| 🔴 High | **Push Notifications** | Browser push + mobile push notifications for offline users |
-| 🟡 Medium | **Edit Messages** | Allow users to edit sent messages within a time window |
-| 🟡 Medium | **Delete for Everyone** | Retract messages from all participants' views |
-| 🟡 Medium | **Message Search** | Full-text search across conversation history |
-| 🟡 Medium | **Voice Messages** | Record and send audio messages |
-| 🟡 Medium | **Clear Chat** | Clear conversation history for a single user |
-| 🟡 Medium | **Delete Conversation** | Remove conversation from the sidebar |
-| 🟢 Low | **Message Reactions** | Emoji reactions on individual messages |
-| 🟢 Low | **Message Forwarding** | Forward messages to other conversations |
-| 🟢 Low | **Message Pinning** | Pin important messages within a conversation |
-| 🟢 Low | **Archived Chats** | Archive and restore conversations |
-| 🟢 Low | **User Profiles** | Editable profile pages with bio and status |
-| 🟢 Low | **End-to-End Encryption** | Client-side encryption for message privacy |
-| 🟢 Low | **Message Broker Scaling** | Replace SimpleBroker with RabbitMQ / Kafka for horizontal scaling |
-
----
-
-## 📸 Screenshots
-
-> Screenshots will be added in a future release. To preview the application, follow the [Getting Started](#-getting-started) guide and run the project locally.
-
----
-
-## ⚡ Performance Considerations
-
-### Current Optimizations
-
-| Area | Implementation |
-|:-----|:---------------|
-| **Lazy Loading** | All JPA entity relationships use `FetchType.LAZY` to prevent N+1 queries |
-| **Database Indexing** | Composite and single-column indexes on conversations, messages, and deliveries |
-| **Pagination** | All list endpoints use Spring Data `Pageable` with configurable page size (default: 20) |
-| **In-Memory Presence** | Online user sessions stored in `ConcurrentHashMap` — O(1) lookups with thread safety |
-| **Optimistic UI** | Messages render instantly on send; delivery confirmation updates asynchronously |
-| **Deduplication** | Client-side message deduplication prevents duplicate renders on reconnect |
-| **Subscription Cleanup** | Active STOMP subscriptions are tracked and cleaned up to prevent memory leaks |
-| **Vite Proxy** | Development API proxy eliminates CORS overhead during local development |
-
-### Future Optimizations
-
-| Area | Planned Improvement |
-|:-----|:--------------------|
-| **Message Broker** | Migrate from `SimpleBroker` to RabbitMQ or Kafka for horizontal WebSocket scaling |
-| **Connection Pooling** | Add HikariCP tuning for high-concurrency database access |
-| **Caching** | Redis-based caching for conversation summaries and user profiles |
-| **CDN** | Static asset delivery via CDN for production deployments |
-| **Database** | Read replicas for message history queries; write-optimized primary for message insertion |
-
----
-
-## 🤝 Contributing
-
-We welcome contributions! Here's how to get started:
-
-### Development Workflow
-
-1. **Fork** the repository
-
-2. **Create a feature branch:**
-   ```bash
-   git checkout -b feature/your-feature-name
-   ```
-
-3. **Make your changes** and ensure they follow the project structure
-
-4. **Test your changes** locally:
-   ```bash
-   # Backend
-   cd chat-bakend/chat-bakend
-   ./mvnw test
-
-   # Frontend
-   cd chat-frontend
-   npm run lint
-   ```
-
-5. **Commit with a descriptive message:**
-   ```bash
-   git commit -m "feat: add message reactions support"
-   ```
-
-6. **Push and open a Pull Request:**
-   ```bash
-   git push origin feature/your-feature-name
-   ```
-
-### Contribution Guidelines
-
-- Follow existing code style and naming conventions
-- Write descriptive commit messages using [Conventional Commits](https://www.conventionalcommits.org/)
-- Update documentation for any new features or API changes
-- Ensure all existing tests pass before submitting a PR
-- One feature per pull request — keep changes focused
-
-### Reporting Issues
-
-- Use [GitHub Issues](https://github.com/shi-stack-j/chat-application/issues) to report bugs or request features
-- Include steps to reproduce, expected behavior, and actual behavior
-- Attach screenshots or logs when applicable
-
----
-
-## 📄 License
+## License
 
 This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
-
-```
-MIT License
-
-Copyright (c) 2026 NexusChat Contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-```
-
----
-
-## 👤 Author
-
-<div align="center">
-
-**Built with ❤️ by the NexusChat team**
-
-[![GitHub](https://img.shields.io/badge/GitHub-shi--stack--j-181717?style=for-the-badge&logo=github)](https://github.com/shi-stack-j)
-
----
-
-<sub>If you found this project useful, please consider giving it a ⭐ on GitHub!</sub>
-
-</div>
