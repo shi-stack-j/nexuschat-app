@@ -214,6 +214,7 @@ sequenceDiagram
 chat-application/
 ├── chat-bakend/                          # Backend module
 │   └── chat-bakend/
+│       ├── .env.example                  # Copy to gitignored .env for local development
 │       ├── pom.xml                       # Maven build configuration
 │       ├── mvnw / mvnw.cmd              # Maven wrapper scripts
 │       ├── sql/
@@ -222,8 +223,7 @@ chat-application/
 │       │       └── V2__auth_security_upgrade.sql # Non-destructive upgrade for existing DBs
 │       └── src/main/
 │           ├── resources/
-│           │   ├── application.properties                # Tracked defaults (env-var placeholders only)
-│           │   └── application-local.properties.example  # Copy to gitignored application-local.properties
+│           │   └── application.properties                # Tracked defaults (env-var placeholders only)
 │           └── java/com/shiv/chat_bakend/
 │           ├── ChatBakendApplication.java       # Spring Boot entry point
 │           ├── configuration/
@@ -381,7 +381,7 @@ Get-Content -Raw chat-bakend\chat-bakend\sql\init-schema.sql | mysql -u <db_user
 > `chat-bakend/chat-bakend/sql/init-schema.sql` uses `CREATE TABLE IF NOT EXISTS`, so it is safe to re-run and will never drop or overwrite existing tables. It is intentionally stored outside `src/main/resources/` so Spring Boot never runs it automatically against production databases.
 
 > [!TIP]
-> Alternatively, for local-only development against an empty database, you may temporarily set `spring.jpa.hibernate.ddl-auto=update` in your gitignored `application-local.properties` (never in tracked `application.properties`). Production and default startup remain `validate`.
+> Alternatively, for local-only development against an empty database, you may temporarily set `JPA_DDL_AUTO=update` in your gitignored `.env` file (never in tracked `application.properties`). Production and default startup remain `validate`.
 
 ---
 
@@ -397,35 +397,38 @@ cd chat-bakend/chat-bakend
 
 2. **Choose how to supply configuration (Option A for local dev, Option B for env vars / CI / production):**
 
-   **Option A — Local development via gitignored `application-local.properties` (recommended):**
+   **Option A — Local development via gitignored `.env` (recommended):**
 
-   Copy the template to `src/main/resources/application-local.properties` (already ignored by `.gitignore`):
+   Copy the template to `chat-bakend/chat-bakend/.env` (already ignored by `.gitignore` and `.dockerignore`, loaded via `spring.config.import=optional:file:.env[.properties]`):
 
    ```bash
    # macOS / Linux
-   cp src/main/resources/application-local.properties.example src/main/resources/application-local.properties
+   cp .env.example .env
 
    # Windows PowerShell
-   Copy-Item src\main\resources\application-local.properties.example src\main\resources\application-local.properties
+   Copy-Item .env.example .env
    ```
 
-   Edit `src/main/resources/application-local.properties` with your local values:
+   Edit `.env` with your local values (keeping `JPA_DDL_AUTO=validate` as default):
 
    ```properties
-   spring.datasource.url=jdbc:mysql://localhost:3306/chat_app?useSSL=false&serverTimezone=UTC&rewriteBatchedStatements=true
-   spring.datasource.username=your_db_username
-   spring.datasource.password=your_db_password
+   DB_URL=jdbc:mysql://localhost:3306/chat_app?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC&rewriteBatchedStatements=true
+   DB_USERNAME=your_db_username
+   DB_PASSWORD=your_db_password
 
    # Optional for local dev only (defaults to validate)
-   spring.jpa.hibernate.ddl-auto=validate
+   JPA_DDL_AUTO=validate
 
    # Base64-encoded HMAC-SHA256+ secret key (minimum 256 bits / 32 random bytes)
-   jwt.secret-key=your_base64_encoded_jwt_secret_key
+   JWT_SECRET_KEY=your_base64_encoded_jwt_secret_key
+
+   # Base64-encoded 32-byte (256-bit) AES-GCM encryption key for TOTP secrets at rest
+   TOTP_ENCRYPTION_KEY=your_base64_32_byte_totp_encryption_key
 
    # Required by CloudinaryConfig at startup
-   cloudinary.cloud-name=your_cloudinary_cloud_name
-   cloudinary.api-key=your_cloudinary_api_key
-   cloudinary.api-secret=your_cloudinary_api_secret
+   CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
+   CLOUDINARY_API_KEY=your_cloudinary_api_key
+   CLOUDINARY_API_SECRET=your_cloudinary_api_secret
    ```
 
    **Option B — Environment variables (required for CI/CD and production):**
@@ -457,8 +460,8 @@ cd chat-bakend/chat-bakend
 
 > [!IMPORTANT]
 > - Generate a strong random Base64-encoded `JWT_SECRET_KEY` (at least 256 bits / 32 random bytes), e.g., `openssl rand -base64 32`.
-> - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` are **required at startup** by `CloudinaryConfig`.
-> - Do **not** leave `src/main/resources/application-local.properties` present when building a release JAR, or Maven will bundle it into `target/classes/`. Supply environment variables instead (or pass an external `file:application-local.properties` next to the JAR).
+> - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, and `TOTP_ENCRYPTION_KEY` are **required at startup**.
+> - `.env` lives in `chat-bakend/chat-bakend/` (outside `src/main/resources/`) and is ignored by `.gitignore` and `.dockerignore`, so it is never committed or bundled into release JARs or Docker images. Always run the backend from `chat-bakend/chat-bakend/` so `file:.env[.properties]` resolves automatically.
 
 3. **Start the backend:**
 
@@ -522,7 +525,7 @@ The frontend will start on **`http://localhost:5173`** with API proxy configured
 
 ### Backend (resolved by `src/main/resources/application.properties`)
 
-All sensitive settings are **required** via environment variables or gitignored `application-local.properties` (there are no hardcoded fallback credentials).
+All sensitive settings are **required** via environment variables or gitignored `chat-bakend/chat-bakend/.env` (there are no hardcoded fallback credentials).
 
 | Environment Variable | Property Mapped | Description | Default |
 |:---------------------|:----------------|:------------|:--------|
@@ -588,7 +591,7 @@ net start mysql       # Windows
 **Terminal 2 — Backend:**
 ```bash
 cd chat-bakend/chat-bakend
-# Ensure application-local.properties exists OR required env vars are exported
+# Ensure .env exists (copied from .env.example) OR required env vars are exported
 ./mvnw spring-boot:run    # Windows: .\mvnw.cmd spring-boot:run
 ```
 
@@ -604,10 +607,10 @@ npm run dev
 ### Production Build
 
 ```bash
-# Backend (ensure src/main/resources/application-local.properties is absent before packaging)
+# Backend (.env is never packaged into the JAR or Docker image)
 cd chat-bakend/chat-bakend
 ./mvnw clean package -DskipTests
-# Supply DB_*, JWT_SECRET_KEY, and CLOUDINARY_* via environment variables
+# Supply DB_*, JWT_SECRET_KEY, TOTP_ENCRYPTION_KEY, and CLOUDINARY_* via environment variables
 java -jar target/chat-bakend-0.0.1-SNAPSHOT.jar
 
 # Frontend
